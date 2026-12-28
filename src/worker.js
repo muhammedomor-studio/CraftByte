@@ -1,4 +1,4 @@
-// CraftByte backend. Static pages are served from dist/; only unmatched paths reach here.
+// CraftByte API. The shop pages live on GitHub Pages; this handles payment and downloads.
 import CATALOG from './catalog.js';
 
 const get = (slug) => (Object.hasOwn(CATALOG, slug) ? CATALOG[slug] : null);
@@ -40,8 +40,19 @@ async function sendFile(env, product) {
   });
 }
 
+// Let only the shop's own origin read API responses.
 export default {
   async fetch(req, env) {
+    const headers = { 'Access-Control-Allow-Origin': new URL(env.SITE_URL).origin, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type' };
+    if (req.method === 'OPTIONS') return new Response(null, { headers });
+    const res = await handle(req, env);
+    const out = new Response(res.body, res);
+    for (const [k, v] of Object.entries(headers)) out.headers.set(k, v);
+    return out;
+  },
+};
+
+async function handle(req, env) {
     const url = new URL(req.url);
 
     // Create an order. The price always comes from the catalog, never the browser.
@@ -49,7 +60,7 @@ export default {
       const { slug } = (await req.json().catch(() => null)) || {};
       const p = get(slug);
       if (!p || !p.active || p.price <= 0 || !p.file) return json({ error: 'unavailable' }, 400);
-      const site = (env.SITE_URL || url.origin).replace(/\/+$/, '');
+      const site = env.SITE_URL.replace(/\/+$/, '');
       const res = await bnpay(env, '/orders', {
         method: 'POST',
         body: JSON.stringify({
@@ -93,8 +104,7 @@ export default {
     }
 
     return new Response('পেজটি পাওয়া যায়নি', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-  },
-};
+}
 
 async function verify(headers, body, secret) {
   const ts = headers.get('X-BNPay-Timestamp') || '';

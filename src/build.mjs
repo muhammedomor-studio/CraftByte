@@ -4,7 +4,11 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync } from 'node:fs'
 const read = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const s = read('data/settings.json');
 const all = read('data/products.json');
-const SITE = (process.env.SITE_URL || 'https://craftbyte.muhammedomor-dev.workers.dev').replace(/\/+$/, '');
+const SITE = (process.env.SITE_URL || 'https://omor.is-a.dev/CraftByte').replace(/\/+$/, '');
+const BASE = new URL(SITE).pathname.replace(/\/+$/, ''); // "/CraftByte"
+const API = (process.env.API_URL || 'https://craftbyte.muhammedomor-dev.workers.dev').replace(/\/+$/, '');
+// Point API links at the Worker and local links below the sub-folder.
+const rebase = (html) => html.replaceAll('href="/api/', `href="${API}/api/`).replace(/(href|src)="\/(?!\/)/g, `$1="${BASE}/`);
 const REPO = process.env.GITHUB_REPOSITORY || 'muhammedomor-studio/craftbyte';
 
 const e = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -49,7 +53,7 @@ ${s.whatsapp ? `<a class="wa" href="https://wa.me/${wa(s.whatsapp)}" rel="noopen
 <script src="/shop.js" defer></script>
 </body></html>`;
   mkdirSync('dist/' + path, { recursive: true });
-  writeFileSync('dist/' + path + 'index.html', html);
+  writeFileSync('dist/' + path + 'index.html', rebase(html));
 }
 
 const card = (p) => `<a class="card" href="/p/${p.slug}/" data-cat="${e(p.category)}" data-text="${e((p.title + ' ' + p.summary + ' ' + p.category).toLowerCase())}">
@@ -62,8 +66,8 @@ rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist/admin', { recursive: true });
 cpSync('assets', 'dist/assets', { recursive: true });
 cpSync('src/style.css', 'dist/style.css');
-cpSync('src/shop.js', 'dist/shop.js');
-writeFileSync('dist/admin/index.html', readFileSync('admin/index.html', 'utf8').replaceAll('__REPO__', REPO));
+writeFileSync('dist/shop.js', readFileSync('src/shop.js', 'utf8').replaceAll('__API__', API));
+writeFileSync('dist/admin/index.html', rebase(readFileSync('admin/index.html', 'utf8').replaceAll('__REPO__', REPO)));
 
 const cats = [...new Set(live.map((p) => p.category).filter(Boolean))];
 page('', `${s.name} | ${s.tagline}`, s.footer, `
@@ -118,11 +122,13 @@ ${!s.whatsapp && !s.support && !s.email ? '<p>শীঘ্রই যোগায
 
 page('terms/', `শর্তাবলি | ${s.name}`, 'কেনাকাটার শর্তাবলি', `<section class="box"><h1>শর্তাবলি</h1>${paras(s.terms)}</section>`);
 
-writeFileSync('dist/site.webmanifest', JSON.stringify({ name: s.name, short_name: s.name, start_url: '/', display: 'standalone', background_color: '#05080c', theme_color: '#05080c', icons: [{ src: '/assets/logo.png', sizes: '512x512', type: 'image/png' }] }));
+writeFileSync('dist/site.webmanifest', JSON.stringify({ name: s.name, short_name: s.name, start_url: BASE + '/', display: 'standalone', background_color: '#05080c', theme_color: '#05080c', icons: [{ src: BASE + '/assets/logo.png', sizes: '512x512', type: 'image/png' }] }));
+
+page('404/', `পেজ পাওয়া যায়নি | ${s.name}`, 'পেজ পাওয়া যায়নি', '<section class="box"><h1>পেজটি পাওয়া যায়নি</h1><p><a class="btn" href="/">হোমে যান</a></p></section>', { noindex: true });
+cpSync('dist/404/index.html', 'dist/404.html');
 
 const urls = ['', 'contact/', 'terms/', ...live.map((p) => `p/${p.slug}/`)];
 writeFileSync('dist/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${e(SITE + '/' + u)}</loc></url>`).join('')}</urlset>`);
-writeFileSync('dist/robots.txt', `User-agent: *\nDisallow: /admin/\nDisallow: /api/\nSitemap: ${SITE}/sitemap.xml\n`);
 
 // Server side catalog: includes hidden products so earlier buyers can still download.
 const catalog = Object.fromEntries(all.map((p) => [p.slug, { title: p.title, price: Number(p.price) || 0, file: p.file || '', active: !!p.active }]));

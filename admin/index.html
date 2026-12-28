@@ -139,8 +139,8 @@ function render() {
     button('মুছুন', () => remove(p));
     const thumb = document.createElement('img');
     thumb.alt = '';
-    thumb.onerror = () => { thumb.onerror = null; thumb.src = '/assets/logo.png'; };
-    thumb.src = '/' + (p.image || 'assets/logo.png');
+    thumb.onerror = () => { thumb.onerror = null; thumb.src = '../assets/logo.png'; };
+    thumb.src = '../' + (p.image || 'assets/logo.png');
     row.append(thumb, name, actions);
     list.append(row);
   }
@@ -230,6 +230,10 @@ async function start() {
 }
 
 $('#login').addEventListener('submit', (ev) => { ev.preventDefault(); token = $('#token').value.trim(); $('#token').value = ''; start(); });
-if (token) start();
+// Never type a token on an unencrypted page.
+if (location.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(location.hostname)) {
+  $('#login').hidden = true;
+  say('এই পেজটি HTTPS ছাড়া খুলেছে, তাই লগইন বন্ধ। মূল সাইটের রিপোতে Settings → Pages → Enforce HTTPS চালু করুন।');
+} else if (token) start();
 </script>
 </body></html>

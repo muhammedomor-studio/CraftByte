@@ -25,7 +25,7 @@ document.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click
   b.disabled = true;
   msg.textContent = 'পেমেন্ট পেজ খোলা হচ্ছে…';
   try {
-    const res = await fetch('/api/buy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug: b.dataset.buy }) });
+    const res = await fetch('__API__/api/buy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug: b.dataset.buy }) });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
     save(data.id);
@@ -42,7 +42,7 @@ const STATUS = { pending: 'পেমেন্টের অপেক্ষায�
 async function check(id) {
   const box = $('#result');
   box.textContent = 'যাচাই হচ্ছে…';
-  const res = await fetch('/api/order?id=' + encodeURIComponent(id)).catch(() => null);
+  const res = await fetch('__API__/api/order?id=' + encodeURIComponent(id)).catch(() => null);
   if (!res?.ok) { box.textContent = 'অর্ডার পাওয়া যায়নি।'; return; }
   const o = await res.json();
   box.textContent = '';
@@ -53,7 +53,7 @@ async function check(id) {
   if (o.status === 'paid') {
     const a = add('a', 'ডাউনলোড করুন');
     a.className = 'btn';
-    a.href = '/api/download?id=' + encodeURIComponent(id);
+    a.href = '__API__/api/download?id=' + encodeURIComponent(id);
   }
 }
 

@@ -9,10 +9,15 @@ concurrency:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -22,7 +27,8 @@ jobs:
       WORKER_NAME: ${{ vars.WORKER_NAME || 'craftbyte' }}
       FILES_REPO: ${{ vars.FILES_REPO || 'gh-builder-android/craftbyte-files' }}
       BNPAY_URL: ${{ vars.BNPAY_URL || 'https://bnpay-gateway.muhammedomor-dev.workers.dev' }}
-      SITE_URL: ${{ vars.SITE_URL || format('https://{0}.muhammedomor-dev.workers.dev', vars.WORKER_NAME || 'craftbyte') }}
+      SITE_URL: ${{ vars.SITE_URL || 'https://omor.is-a.dev/CraftByte' }}
+      SETUP_TOKEN: ${{ secrets.SETUP_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,7 +39,7 @@ jobs:
 
       - name: Check settings
         run: |
-          for n in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID BNPAY_API_KEY BNPAY_WEBHOOK_SECRET FILES_TOKEN; do
+          for n in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID BNPAY_API_KEY BNPAY_WEBHOOK_SECRET FILES_TOKEN SETUP_TOKEN; do
             if [ -z "${!n}" ]; then echo "::error::Missing secret $n"; exit 1; fi
           done
 
@@ -49,6 +55,12 @@ jobs:
             echo "::error::$FILES_REPO must be private"; exit 1
           fi
 
+      - name: Find Worker address
+        run: |
+          SUB=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r .result.subdomain)
+          echo "API_URL=https://$WORKER_NAME.$SUB.workers.dev" >> "$GITHUB_ENV"
+          echo "Webhook URL for BNPay: https://$WORKER_NAME.$SUB.workers.dev/webhook" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build shop
         run: node src/build.mjs
 
@@ -61,7 +73,6 @@ jobs:
             main: "src/worker.js",
             compatibility_date: "2024-12-01",
             compatibility_flags: ["global_fetch_strictly_public"],
-            assets: { directory: "dist" },
             workers_dev: true,
             vars: { BNPAY_URL: e.BNPAY_URL.replace(/\/+$/, ""), SITE_URL: e.SITE_URL, FILES_REPO: e.FILES_REPO },
           }));'
@@ -74,3 +85,16 @@ jobs:
           for n in BNPAY_API_KEY BNPAY_WEBHOOK_SECRET FILES_TOKEN; do
             printf '%s' "${!n}" | npx --yes wrangler@4 secret put "$n"
           done
+
+      - name: Turn on GitHub Pages
+        run: |
+          export GH_TOKEN="$SETUP_TOKEN"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow >/dev/null 2>&1 || \
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow >/dev/null
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - id: pages
+        uses: actions/deploy-pages@v4

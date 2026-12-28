@@ -1,6 +1,8 @@
 # CraftByte
 
-ডিজিটাল পণ্যের শপ: `https://craftbyte.muhammedomor-dev.workers.dev` (অ্যাডমিন: `/admin/`)
+ডিজিটাল পণ্যের শপ: `https://omor.is-a.dev/CraftByte` (অ্যাডমিন: `/admin/`)
+
+পেজগুলো GitHub Pages-এ, পেমেন্ট ও ডাউনলোড Cloudflare Worker-এ চলে।
 
 ## Secrets
 সবগুলো বসবে **muhammedomor-studio/craftbyte** রিপোতে:
@@ -17,7 +19,11 @@ Settings → Secrets and variables → Actions → New repository secret
 
 ## BNPay প্রজেক্ট (একবার)
 - Webhook URL: `https://craftbyte.muhammedomor-dev.workers.dev/webhook`
-- Redirect domain: `craftbyte.muhammedomor-dev.workers.dev`
+- Redirect domain: `omor.is-a.dev`
+- Actions-এর Deploy রানের Summary-তে সঠিক Webhook URL দেখা যাবে।
+
+## HTTPS (একবার)
+`muhammedomor-studio.github.io` রিপো → Settings → Pages → **Enforce HTTPS** চালু করুন।
 
 ## চালু করা (একবার)
 1. `craftbyte` নামে রিপো বানান (**Add a README** টিক দিন)।
