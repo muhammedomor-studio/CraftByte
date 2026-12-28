@@ -1,0 +1,108 @@
+// CraftByte backend. Static pages are served from dist/; only unmatched paths reach here.
+import CATALOG from './catalog.js';
+
+const get = (slug) => (Object.hasOwn(CATALOG, slug) ? CATALOG[slug] : null);
+const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
+
+const bnpay = (env, path, init = {}) =>
+  fetch(env.BNPAY_URL + '/api/v1' + path, {
+    ...init,
+    headers: { Authorization: `Bearer ${env.BNPAY_API_KEY}`, 'Content-Type': 'application/json' },
+  });
+
+async function findOrder(env, id) {
+  if (!/^ord_[A-Za-z0-9]{10,60}$/.test(id)) return null;
+  const res = await bnpay(env, '/orders/' + id);
+  return res.ok ? res.json() : null;
+}
+
+async function sendFile(env, product) {
+  if (!product.file) return json({ error: 'no_file' }, 404);
+  const path = product.file.split('/').map(encodeURIComponent).join('/');
+  const res = await fetch(`https://api.github.com/repos/${env.FILES_REPO}/contents/${path}`, {
+    headers: {
+      Authorization: `Bearer ${env.FILES_TOKEN}`,
+      Accept: 'application/vnd.github.raw+json',
+      'User-Agent': 'craftbyte-shop',
+    },
+  });
+  if (!res.ok) {
+    console.log('File fetch failed', product.file, res.status);
+    return json({ error: 'file_unavailable' }, 502);
+  }
+  const name = product.file.split('/').pop();
+  return new Response(res.body, {
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+
+    // Create an order. The price always comes from the catalog, never the browser.
+    if (url.pathname === '/api/buy' && req.method === 'POST') {
+      const { slug } = (await req.json().catch(() => null)) || {};
+      const p = get(slug);
+      if (!p || !p.active || p.price <= 0 || !p.file) return json({ error: 'unavailable' }, 400);
+      const site = (env.SITE_URL || url.origin).replace(/\/+$/, '');
+      const res = await bnpay(env, '/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          amount: p.price.toFixed(2),
+          external_ref: crypto.randomUUID(),
+          redirect_url: site + '/order/',
+          metadata: { product: slug },
+        }),
+      });
+      const order = await res.json().catch(() => ({}));
+      if (!res.ok) return json({ error: order.error || 'gateway_error' }, 502);
+      return json({ id: order.id, pay_url: order.pay_url });
+    }
+
+    if (url.pathname === '/api/order' && req.method === 'GET') {
+      const order = await findOrder(env, url.searchParams.get('id') || '');
+      if (!order) return json({ error: 'not_found' }, 404);
+      const slug = order.metadata?.product;
+      return json({ status: order.status, title: get(slug)?.title || slug });
+    }
+
+    if (url.pathname === '/api/download' && req.method === 'GET') {
+      const free = url.searchParams.get('free');
+      if (free !== null) {
+        const p = get(free);
+        if (!p || !p.active || p.price !== 0) return json({ error: 'not_free' }, 403);
+        return sendFile(env, p);
+      }
+      const order = await findOrder(env, url.searchParams.get('id') || '');
+      if (!order || order.status !== 'paid') return json({ error: 'not_paid' }, 403);
+      const p = get(order.metadata?.product);
+      return p ? sendFile(env, p) : json({ error: 'product_removed' }, 404);
+    }
+
+    // Signed notification from BNPay. Downloads check the order directly, so just log it.
+    if (url.pathname === '/webhook' && req.method === 'POST') {
+      const body = await req.text();
+      if (!(await verify(req.headers, body, env.BNPAY_WEBHOOK_SECRET))) return new Response('invalid', { status: 401 });
+      console.log('PAID', body);
+      return new Response('ok');
+    }
+
+    return new Response('পেজটি পাওয়া যায়নি', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  },
+};
+
+async function verify(headers, body, secret) {
+  const ts = headers.get('X-BNPay-Timestamp') || '';
+  const sig = (headers.get('X-BNPay-Signature') || '').replace('sha256=', '');
+  if (!secret || !/^[0-9a-f]{64}$/.test(sig)) return false;
+  if (!(Math.abs(Date.now() / 1000 - Number(ts)) <= 300)) return false;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  const bytes = new Uint8Array(sig.match(/../g).map((h) => parseInt(h, 16)));
+  return crypto.subtle.verify('HMAC', key, bytes, enc.encode(`${ts}\n${body}`));
+}

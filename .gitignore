@@ -1,0 +1,4 @@
+dist/
+src/catalog.js
+wrangler.json
+.wrangler/

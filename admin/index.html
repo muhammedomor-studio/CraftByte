@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="bn"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>CraftByte অ্যাডমিন</title>
+<link rel="icon" href="/assets/favicon.png"><link rel="stylesheet" href="/style.css">
+<style>
+main{max-width:640px}label{display:block;margin:10px 0 2px;font-size:14px;color:var(--muted)}
+textarea,select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:10px 0}
+.ghost{background:none;color:var(--text);border:1px solid var(--line)}
+#status{position:sticky;top:0;background:var(--bg);color:var(--teal);padding:6px 0;margin:0;overflow-wrap:anywhere}
+input[type=checkbox]{width:auto;margin-right:8px}
+</style></head>
+<body><main>
+<h1>CraftByte অ্যাডমিন</h1>
+<p id="status" role="status"></p>
+
+<form id="login">
+<label for="token">GitHub classic token (repo + workflow)</label>
+<input id="token" type="password" autocomplete="off" required>
+<p><button class="btn">ঢুকুন</button></p>
+</form>
+
+<div id="app" hidden>
+<p><button class="btn ghost" id="logout">লগআউট</button> <a href="https://github.com/__REPO__/actions" target="_blank" rel="noopener">ডিপ্লয়ের অবস্থা</a> · <a href="/" target="_blank">শপ দেখুন</a></p>
+
+<h2>পণ্য</h2>
+<div id="list"></div>
+<p><button class="btn" id="new">+ নতুন পণ্য</button></p>
+
+<form id="product" class="box" hidden>
+<label>নাম</label><input name="title" required>
+<label>লিংকের নাম (ইংরেজি ছোট হাতের অক্ষর, সংখ্যা, -)</label><input name="slug" pattern="[a-z0-9][a-z0-9\-]*" required>
+<label>ক্যাটাগরি</label><input name="category" required>
+<label>দাম (৳, ফ্রি হলে 0)</label><input name="price" type="number" min="0" step="1" required>
+<label>আগের দাম (না থাকলে 0)</label><input name="oldPrice" type="number" min="0" step="1" value="0">
+<label>ছোট বিবরণ (SEO-তেও যাবে)</label><input name="summary" required>
+<label>বিস্তারিত</label><textarea name="description" rows="6"></textarea>
+<label>ছবি</label><input name="photo" type="file" accept="image/*">
+<label>প্রাইভেট রিপোর ফাইলের নাম (যেমন books/guide.pdf)</label><input name="file" required>
+<label><input name="active" type="checkbox" checked>শপে দেখাবে</label>
+<p><button class="btn">সেভ করুন</button> <button type="button" class="btn ghost" id="cancel">বাতিল</button></p>
+</form>
+
+<h2>শপ সেটিংস</h2>
+<form id="settings" class="box">
+<label>শপের নাম</label><input name="name" required>
+<label>স্লোগান</label><input name="tagline">
+<label>উপরের নোটিশ (খালি রাখলে দেখাবে না)</label><input name="notice">
+<label>WhatsApp নম্বর</label><input name="whatsapp" inputmode="tel">
+<label>সাপোর্ট নম্বর</label><input name="support" inputmode="tel">
+<label>ইমেইল</label><input name="email" type="email">
+<label>ফুটারের লেখা</label><textarea name="footer" rows="3"></textarea>
+<label>শর্তাবলি</label><textarea name="terms" rows="6"></textarea>
+<p><button class="btn">সেটিংস সেভ করুন</button></p>
+</form>
+</div>
+</main>
+<script>
+const REPO = '__REPO__';
+const API = 'https://api.github.com/repos/' + REPO;
+const $ = (s) => document.querySelector(s);
+let token = sessionStorage.getItem('cb_token') || '';
+let products = [];
+let editing = null;
+
+const say = (t) => { $('#status').textContent = t; };
+
+async function gh(path, init = {}) {
+  const res = await fetch(API + path, {
+    ...init,
+    cache: 'no-store',
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' },
+  });
+  if (!res.ok) throw new Error('GitHub ' + res.status);
+  return res.json();
+}
+
+const toB64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(s); };
+const fromB64 = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\n/g, '')), (c) => c.charCodeAt(0)));
+
+async function readJson(path) {
+  const f = await gh('/contents/' + path + '?ref=main');
+  return { sha: f.sha, data: JSON.parse(fromB64(f.content)) };
+}
+
+// Always edit the newest version of the file, so nothing gets overwritten.
+async function updateJson(path, change, message) {
+  const { sha, data } = await readJson(path);
+  const next = change(data);
+  const content = toB64(new TextEncoder().encode(JSON.stringify(next, null, 2) + '\n'));
+  await gh('/contents/' + path, { method: 'PUT', body: JSON.stringify({ message, content, sha, branch: 'main' }) });
+  return next;
+}
+
+// Shrink photos in the browser before uploading.
+async function uploadImage(file, slug) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 1200 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * k);
+  c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/webp', 0.85));
+  const ext = blob.type === 'image/webp' ? 'webp' : 'png';
+  const path = `assets/uploads/${slug}-${Date.now()}.${ext}`;
+  const content = toB64(new Uint8Array(await blob.arrayBuffer()));
+  await gh('/contents/' + path, { method: 'PUT', body: JSON.stringify({ message: 'Add image ' + slug, content, branch: 'main' }) });
+  return path;
+}
+
+function render() {
+  const list = $('#list');
+  list.textContent = '';
+  if (!products.length) list.textContent = 'কোনো পণ্য নেই।';
+  for (const p of products) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const name = document.createElement('span');
+    name.textContent = `${p.title} · ৳${p.price}${p.active ? '' : ' (লুকানো)'}`;
+    const actions = document.createElement('span');
+    const button = (label, fn) => { const b = document.createElement('button'); b.className = 'btn ghost'; b.textContent = label; b.onclick = fn; actions.append(b, ' '); };
+    button('এডিট', () => open(p));
+    button('মুছুন', () => remove(p));
+    row.append(name, actions);
+    list.append(row);
+  }
+}
+
+function open(p) {
+  editing = p;
+  const f = $('#product');
+  f.reset();
+  if (p) for (const k of ['title', 'slug', 'category', 'price', 'oldPrice', 'summary', 'description', 'file']) f.elements[k].value = p[k] ?? '';
+  if (p) f.elements.active.checked = p.active;
+  f.elements.slug.readOnly = !!p;
+  f.hidden = false;
+  f.scrollIntoView({ behavior: 'smooth' });
+}
+
+async function run(button, work) {
+  if (button) button.disabled = true;
+  say('সেভ হচ্ছে…');
+  try {
+    await work();
+    say('সেভ হয়েছে। ১-২ মিনিটে শপে দেখা যাবে।');
+  } catch (err) {
+    say('হয়নি: ' + err.message + '। আবার চেষ্টা করুন।');
+  }
+  if (button) button.disabled = false;
+}
+
+function remove(p) {
+  if (!confirm(`"${p.title}" মুছবেন? আগের ক্রেতারাও আর ডাউনলোড করতে পারবে না। শুধু লুকাতে চাইলে এডিট করে "শপে দেখাবে" বন্ধ করুন।`)) return;
+  run(null, async () => {
+    products = await updateJson('data/products.json', (all) => all.filter((x) => x.slug !== p.slug), 'Delete ' + p.slug);
+    render();
+  });
+}
+
+$('#product').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const v = (k) => f.elements[k].value.trim();
+  const slug = v('slug');
+  if (!editing && products.some((p) => p.slug === slug)) return say('এই লিংকের নাম আগে থেকেই আছে।');
+  run(ev.submitter, async () => {
+    let image = editing?.image || '';
+    const photo = f.elements.photo.files[0];
+    if (photo) image = await uploadImage(photo, slug);
+    const item = { slug, title: v('title'), category: v('category'), price: Number(v('price')), oldPrice: Number(v('oldPrice') || 0), summary: v('summary'), description: v('description'), image, file: v('file').replace(/^\/+/, ''), active: f.elements.active.checked };
+    products = await updateJson('data/products.json', (all) => {
+      const i = all.findIndex((x) => x.slug === slug);
+      if (i < 0) all.unshift(item); else all[i] = item;
+      return all;
+    }, 'Save ' + slug);
+    f.hidden = true;
+    render();
+  });
+});
+
+$('#settings').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const values = Object.fromEntries(new FormData(ev.target));
+  run(ev.submitter, () => updateJson('data/settings.json', (s) => ({ ...s, ...values }), 'Update settings'));
+});
+
+$('#new').onclick = () => open(null);
+$('#cancel').onclick = () => { $('#product').hidden = true; };
+$('#logout').onclick = () => { sessionStorage.removeItem('cb_token'); location.reload(); };
+
+async function start() {
+  say('যাচাই হচ্ছে…');
+  try {
+    const repo = await gh('');
+    if (!repo.permissions?.push) throw new Error('এই রিপোতে লেখার অনুমতি নেই');
+    products = (await readJson('data/products.json')).data;
+    const settings = (await readJson('data/settings.json')).data;
+    for (const [k, v] of Object.entries(settings)) if ($('#settings').elements[k]) $('#settings').elements[k].value = v;
+    sessionStorage.setItem('cb_token', token);
+    $('#login').hidden = true;
+    $('#app').hidden = false;
+    render();
+    say('');
+  } catch (err) {
+    token = '';
+    sessionStorage.removeItem('cb_token');
+    say('ঢোকা যায়নি: ' + err.message);
+  }
+}
+
+$('#login').addEventListener('submit', (ev) => { ev.preventDefault(); token = $('#token').value.trim(); $('#token').value = ''; start(); });
+if (token) start();
+</script>
+</body></html>

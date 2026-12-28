@@ -1,0 +1,14 @@
+[
+  {
+    "slug": "sample",
+    "title": "নমুনা পণ্য",
+    "category": "ই-বুক",
+    "price": 10,
+    "oldPrice": 0,
+    "summary": "পরীক্ষার জন্য। চালু করে দেখুন, তারপর মুছে দিন।",
+    "description": "এটি একটি নমুনা পণ্য।",
+    "image": "",
+    "file": "sample.txt",
+    "active": false
+  }
+]
