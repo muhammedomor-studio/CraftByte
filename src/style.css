@@ -60,3 +60,14 @@ footer{border-top:1px solid var(--line);background:#070c11;color:var(--muted)}
 .foot a{display:block;color:var(--muted)}.foot a:hover{color:var(--teal)}.foot strong{color:var(--text);display:block;margin-bottom:4px}
 .copy{text-align:center;border-top:1px solid var(--line);padding:14px 16px 84px;font-size:13px}
 .wa{position:fixed;z-index:6;right:14px;bottom:14px;background:#25d366;color:#012b12;font-weight:700;padding:11px 18px;border-radius:99px;box-shadow:0 4px 18px #0008}
+
+.buyer{display:grid;gap:8px;margin-bottom:10px}
+.invoice{max-width:640px;margin:24px auto;background:#fff;color:#0b1620;border-radius:var(--r);padding:22px;overflow-wrap:anywhere}
+.inv-head{display:flex;justify-content:space-between;gap:12px;border-bottom:3px solid var(--teal);padding-bottom:12px}
+.inv-head img{display:block;border-radius:12px}.inv-head strong,.inv-head span{display:block}.inv-head strong{font-size:22px}
+.inv-head>div:last-child{text-align:right}.inv-head h1{margin:0;font-size:26px}
+.paid{display:inline-block!important;background:var(--teal);color:var(--ink);border-radius:99px;padding:1px 14px;font-weight:700}
+.invoice table{width:100%;border-collapse:collapse;margin:14px 0}.invoice td{padding:9px 4px;border-bottom:1px solid #dfe7ea;vertical-align:top}
+.invoice td:last-child{text-align:right;font-weight:600}.invoice tr:last-child td{font-size:20px;font-weight:700}
+.inv-help{text-align:center;color:#52636d;font-size:14px;margin:4px 0}.inv-actions{text-align:center}
+@media print{header,footer,.wa,.notice,.inv-actions{display:none!important}body{background:#fff}main{padding:0;min-height:0}.invoice{margin:0 auto;border-radius:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}@page{margin:12mm}}

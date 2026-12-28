@@ -99,7 +99,8 @@ for (const p of live) {
 <article class="product"><img src="/${e(p.image || 'assets/logo.png')}" alt="${e(p.title)}">
 <div><small>${e(p.category)}</small><h1>${e(p.title)}</h1><p class="lead">${e(p.summary)}</p>
 <p class="price"><b>${money(p.price)}</b>${p.oldPrice > p.price ? ` <s>৳${Number(p.oldPrice)}</s>` : ''}</p>
-${p.price > 0 ? `<button class="btn wide" data-buy="${p.slug}">এখনই কিনুন</button>` : `<a class="btn wide" href="/api/download?free=${p.slug}">ফ্রি ডাউনলোড</a>`}
+${p.price > 0 ? `<div class="buyer"><input id="bname" placeholder="আপনার নাম (ইনভয়েসে থাকবে)" maxlength="60" autocomplete="name"><input id="bphone" placeholder="মোবাইল নম্বর (ঐচ্ছিক)" inputmode="tel" maxlength="20" autocomplete="tel"></div>
+<button class="btn wide" data-buy="${p.slug}">এখনই কিনুন</button>` : `<a class="btn wide" href="/api/download?free=${p.slug}">ফ্রি ডাউনলোড</a>`}
 <p class="msg" role="status"></p>
 <ul class="safe"><li>ডিজিটাল পণ্য, কুরিয়ার নেই</li><li>পেমেন্ট যাচাই হলে ডাউনলোড</li><li>অর্ডার আইডি দিয়ে পরে আবার নামানো যায়</li></ul>
 <h3>বিস্তারিত</h3>${paras(p.description)}</div></article>
@@ -112,6 +113,16 @@ page('order/', `আমার অর্ডার | ${s.name}`, 'অর্ডা�
 <section class="box"><h1>আমার অর্ডার</h1><p>অর্ডার আইডি দিয়ে পেমেন্ট যাচাই ও ডাউনলোড করুন।</p>
 <form id="find"><input id="oid" placeholder="ord_…" required><button class="btn">যাচাই করুন</button></form>
 <div id="result" role="status"></div></section>`, { noindex: true });
+
+page('invoice/', `ইনভয়েস | ${s.name}`, 'অর্ডারের ইনভয়েস', `
+<section class="invoice" id="invoice" hidden>
+<div class="inv-head"><div><img src="/assets/logo.png" alt="" width="64" height="64"><strong>${e(s.name)}</strong><span>${e(SITE.replace(/^https?:\/\//, ''))}</span></div>
+<div><h1>ইনভয়েস</h1><span class="paid">পরিশোধিত</span></div></div>
+<table id="inv-rows"></table>
+<p class="inv-help">${[s.support && 'সাপোর্ট: ' + s.support, s.whatsapp && 'WhatsApp: ' + s.whatsapp, s.email].filter(Boolean).map(e).join(' · ')}</p>
+<p class="inv-help">${e(s.name)} থেকে কেনাকাটার জন্য ধন্যবাদ।</p></section>
+<p class="inv-actions" id="inv-msg" role="status">ইনভয়েস তৈরি হচ্ছে…</p>
+<p class="inv-actions"><button class="btn" id="print" hidden>PDF ডাউনলোড / প্রিন্ট</button></p>`, { noindex: true });
 
 page('contact/', `যোগাযোগ | ${s.name}`, `${s.name}-এর সাথে যোগাযোগ`, `
 <section class="box"><h1>যোগাযোগ</h1>

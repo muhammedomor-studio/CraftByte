@@ -57,7 +57,8 @@ async function handle(req, env) {
 
     // Create an order. The price always comes from the catalog, never the browser.
     if (url.pathname === '/api/buy' && req.method === 'POST') {
-      const { slug } = (await req.json().catch(() => null)) || {};
+      const { slug, name, phone } = (await req.json().catch(() => null)) || {};
+      const clean = (v, n) => String(v || '').trim().slice(0, n);
       const p = get(slug);
       if (!p || !p.active || p.price <= 0 || !p.file) return json({ error: 'unavailable' }, 400);
       const site = env.SITE_URL.replace(/\/+$/, '');
@@ -67,7 +68,7 @@ async function handle(req, env) {
           amount: p.price.toFixed(2),
           external_ref: crypto.randomUUID(),
           redirect_url: site + '/order/',
-          metadata: { product: slug },
+          metadata: { product: slug, name: clean(name, 60), phone: clean(phone, 20) },
         }),
       });
       const order = await res.json().catch(() => ({}));
@@ -79,7 +80,10 @@ async function handle(req, env) {
       const order = await findOrder(env, url.searchParams.get('id') || '');
       if (!order) return json({ error: 'not_found' }, 404);
       const slug = order.metadata?.product;
-      return json({ status: order.status, title: get(slug)?.title || slug });
+      const info = { status: order.status, title: get(slug)?.title || slug };
+      if (order.status !== 'paid') return json(info);
+      // Invoice details, only for paid orders.
+      return json({ ...info, amount: order.amount_bdt, method: order.method, trx: order.trx_id, paidAt: order.paid_at, name: order.metadata?.name, phone: order.metadata?.phone });
     }
 
     if (url.pathname === '/api/download' && req.method === 'GET') {
