@@ -9,6 +9,6 @@
     "description": "এটি একটি নমুনা পণ্য।",
     "image": "",
     "file": "sample.txt",
-    "active": false
+    "active": true
   }
 ]
