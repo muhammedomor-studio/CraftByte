@@ -1,18 +1,5 @@
 [
   {
-    "slug": "sample",
-    "title": "Test",
-    "category": "টেমপ্লেট",
-    "price": 499,
-    "oldPrice": 799,
-    "summary": "Test",
-    "description": "Test",
-    "image": "assets/uploads/sample-1798432981518.webp",
-    "shots": [],
-    "file": "release:956250481:1798432985382-file_0000000035609211acd1292bf1d11ebb.png",
-    "active": true
-  },
-  {
     "slug": "craft-byte-source-code",
     "title": "CraftByte source code",
     "category": "টেমপ্লেট",
