@@ -14,17 +14,5 @@
     ],
     "file": "release:956217340:1798432458831-CraftByte-main.zip",
     "active": true
-  },
-  {
-    "slug": "sample",
-    "title": "নমুনা পণ্য",
-    "category": "ই-বুক",
-    "price": 10,
-    "oldPrice": 0,
-    "summary": "পরীক্ষার জন্য। চালু করে দেখুন, তারপর মুছে দিন।",
-    "description": "এটি একটি নমুনা পণ্য।",
-    "image": "assets/uploads/sample-1798431476139.webp",
-    "file": "sample.txt",
-    "active": true
   }
 ]
