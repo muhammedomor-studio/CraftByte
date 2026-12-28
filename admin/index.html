@@ -50,6 +50,23 @@ main{max-width:640px}label{display:block;margin:10px 0 2px;font-size:14px;color:
 <p><button class="btn">সেভ করুন</button> <button type="button" class="btn ghost" id="cancel">বাতিল</button></p>
 </form>
 
+<h2>বিক্রি রিপোর্ট</h2>
+<div class="features" id="totals"></div>
+<div id="bysale"></div>
+<details><summary>সাম্প্রতিক অর্ডার</summary><div id="recent"></div></details>
+
+<h2>কুপন</h2>
+<div id="coupons"></div>
+<form id="coupon" class="box">
+<label>কোড (যেমন EID20)</label><input name="code" required maxlength="24" pattern="[A-Za-z0-9_\-]+">
+<label>ছাড়ের ধরন</label><select name="type"><option value="percent">শতাংশ (%)</option><option value="flat">টাকা (৳)</option></select>
+<label>ছাড়ের পরিমাণ</label><input name="value" type="number" min="1" required>
+<label>শেষ তারিখ (ঐচ্ছিক)</label><input name="expires" type="date">
+<label>কতবার ব্যবহার হবে (0 = সীমা নেই)</label><input name="limit" type="number" min="0" value="0">
+<label>শুধু একটি পণ্যের জন্য (লিংকের নাম, ঐচ্ছিক)</label><input name="slug">
+<p><button class="btn">কুপন সেভ করুন</button></p>
+</form>
+
 <h2>শপ সেটিংস</h2>
 <form id="settings" class="box">
 <label>শপের নাম</label><input name="name" required>
@@ -260,6 +277,52 @@ $('#settings').addEventListener('submit', (ev) => {
 });
 
 $('#search').oninput = render;
+// Sales and coupons come from the Worker (Firestore).
+async function api(path, init = {}) {
+  const res = await fetch('__API__/api/admin/' + path, { ...init, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.status);
+  return data;
+}
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const line = (left, right) => { const r = el('div', undefined, 'row'); r.append(el('span', left), typeof right === 'string' ? el('b', right) : right); return r; };
+
+async function loadSales() {
+  try {
+    const s = await api('stats');
+    const totals = $('#totals');
+    totals.textContent = '';
+    for (const [label, n] of [['মোট বিক্রি', s.count], ['মোট আয়', '৳' + s.total]]) { const d = el('div'); d.append(el('b', String(n)), el('span', ' ' + label)); totals.append(d); }
+    $('#bysale').replaceChildren(...(s.products.length ? s.products.map((p) => line(`${p.title} · ${p.count} বার`, '৳' + p.total)) : [el('p', 'এখনো কোনো বিক্রি রেকর্ড হয়নি।')]));
+    $('#recent').replaceChildren(...s.recent.map((o) => line(`${o.title} · ${o.email || o.phone || o.id} · ${new Date(o.paidAt * 1000).toLocaleDateString('bn-BD')}${o.coupon ? ' · ' + o.coupon : ''}`, '৳' + o.amount)));
+  } catch (err) {
+    $('#bysale').textContent = 'রিপোর্ট আনা যায়নি: ' + err.message;
+  }
+}
+
+async function loadCoupons() {
+  try {
+    const { coupons } = await api('coupons');
+    $('#coupons').replaceChildren(...coupons.map((c) => {
+      const del = el('button', 'মুছুন', 'btn ghost');
+      del.onclick = () => confirm(c.id + ' মুছবেন?') && api('coupons?code=' + encodeURIComponent(c.id), { method: 'DELETE' }).then(loadCoupons, (e) => say('হয়নি: ' + e.message));
+      return line(`${c.id} · ${c.type === 'percent' ? c.value + '%' : '৳' + c.value} · ব্যবহার ${c.used || 0}${c.limit ? '/' + c.limit : ''}${c.expires ? ' · ' + c.expires + ' পর্যন্ত' : ''}`, del);
+    }));
+  } catch (err) {
+    $('#coupons').textContent = 'কুপন আনা যায়নি: ' + err.message;
+  }
+}
+
+$('#coupon').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  try {
+    await api('coupons', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(ev.target))) });
+    ev.target.reset();
+    say('কুপন সেভ হয়েছে।');
+    loadCoupons();
+  } catch (err) { say('হয়নি: ' + err.message); }
+});
+
 $('#new').onclick = () => open(null);
 $('#cancel').onclick = () => { $('#product').hidden = true; };
 $('#logout').onclick = () => { sessionStorage.removeItem('cb_token'); location.reload(); };
@@ -277,6 +340,8 @@ async function start() {
     $('#app').hidden = false;
     render();
     say('');
+    loadSales();
+    loadCoupons();
   } catch (err) {
     token = '';
     sessionStorage.removeItem('cb_token');

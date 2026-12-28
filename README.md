@@ -17,6 +17,14 @@ Settings → Secrets and variables → Actions → New repository secret
 | `BNPAY_API_KEY` | প্রজেক্টের API key | BNPay অ্যাডমিন |
 | `BNPAY_WEBHOOK_SECRET` | প্রজেক্টের webhook secret | BNPay অ্যাডমিন |
 
+## Firebase (একবার)
+1. Authentication → Sign-in method → **Google** চালু করুন।
+2. Authentication → Settings → Authorized domains → `omor.is-a.dev` যোগ করুন।
+3. Firestore Database তৈরি করুন (না থাকলে)।
+4. Project settings → Service accounts → **Generate new private key**। পুরো JSON ফাইলের লেখা `FIREBASE_SERVICE_ACCOUNT` Secret-এ বসান।
+
+অর্ডার ও কুপন থাকে `cb_orders` ও `cb_coupons`-এ। শুধু সার্ভার এগুলো পড়ে-লেখে, তাই Firestore rules-এ `if true` রাখবেন না।
+
 ## BNPay প্রজেক্ট (একবার)
 - Webhook URL: `https://craftbyte.muhammedomor-dev.workers.dev/webhook`
 - Redirect domain: `omor.is-a.dev`

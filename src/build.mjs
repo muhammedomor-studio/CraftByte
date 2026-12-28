@@ -17,6 +17,9 @@ const money = (n) => (Number(n) > 0 ? `৳${Number(n)}` : 'ফ্রি');
 const phone = (n) => String(n || '').replace(/[^\d+]/g, '');
 const wa = (n) => { const d = String(n || '').replace(/\D/g, ''); return d.startsWith('01') ? '88' + d : d; };
 
+const icon = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const WA_ICON = '<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path fill="none" stroke="#fff" stroke-width="2.4" d="M16 3.5a12.5 12.5 0 00-10.7 19L3.8 28.2l5.9-1.5A12.5 12.5 0 1016 3.5z"/><path fill="#fff" d="M11.6 9.8c.4 0 .8 0 1 .1l1.4 3.4c.2.4-.6 1.4-.9 1.8 1.2 2.4 3.1 4.1 5.5 5.2.4-.4 1.1-1.5 1.5-1.8l3.3 1.6c.1 1.9-1.5 3.3-3.2 3.4-4.6.2-11.3-6-11.2-10.4.1-1.5 1.2-3.3 2.6-3.3z"/></svg>';
+
 const seen = new Set();
 for (const p of all) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(p.slug || '') || seen.has(p.slug)) throw new Error('Bad or duplicate slug: ' + p.slug);
@@ -41,7 +44,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 ${ld ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>` : ''}
 </head><body>
 <header><div class="bar"><a class="brand" href="/"><img src="/assets/logo.png" alt="" width="40" height="40">${e(s.name)}</a>
-<nav><a href="/#products">পণ্য</a><a href="/order/">আমার অর্ডার</a><a href="/contact/">যোগাযোগ</a></nav></div></header>
+<nav><a class="desk" href="/#products">পণ্য</a><a class="desk" href="/account/">আমার কেনাকাটা</a><a class="desk" href="/contact/">যোগাযোগ</a><button type="button" class="user" id="user">লগইন</button></nav></div></header>
 ${s.notice ? `<div class="notice">${e(s.notice)}</div>` : ''}
 <main>${body}</main>
 <footer><div class="foot">
@@ -49,7 +52,9 @@ ${s.notice ? `<div class="notice">${e(s.notice)}</div>` : ''}
 <div><strong>লিংক</strong><a href="/">হোম</a><a href="/order/">আমার অর্ডার</a><a href="/terms/">শর্তাবলি</a></div>
 <div><strong>সহায়তা</strong><a href="/contact/">যোগাযোগ</a>${s.support ? `<a href="tel:${e(phone(s.support))}">${e(s.support)}</a>` : ''}${s.email ? `<a href="mailto:${e(s.email)}">${e(s.email)}</a>` : ''}</div>
 </div><div class="copy">© ${new Date().getFullYear()} ${e(s.name)} · বিকাশ ও নগদে পেমেন্ট</div></footer>
-${s.whatsapp ? `<a class="wa" href="https://wa.me/${wa(s.whatsapp)}" rel="noopener">WhatsApp</a>` : ''}
+${s.whatsapp ? `<a class="wa" href="https://wa.me/${wa(s.whatsapp)}" rel="noopener" aria-label="WhatsApp-এ মেসেজ দিন">${WA_ICON}</a>` : ''}
+<nav class="tabs"><a href="/">${icon('M3 11l9-8 9 8M5 10v10h14V10')}হোম</a><a href="/#products">${icon('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z')}পণ্য</a><a href="/account/">${icon('M6 8h12l1 12H5zM9 8a3 3 0 016 0')}কেনাকাটা</a><a href="/contact/">${icon('M4 5h16v11H9l-5 4z')}যোগাযোগ</a></nav>
+<script type="module" src="/auth.js"></script>
 <script src="/shop.js" defer></script>
 </body></html>`;
   mkdirSync('dist/' + path, { recursive: true });
@@ -66,6 +71,7 @@ rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist/admin', { recursive: true });
 cpSync('assets', 'dist/assets', { recursive: true });
 cpSync('src/style.css', 'dist/style.css');
+writeFileSync('dist/auth.js', readFileSync('src/auth.js', 'utf8').replace('__FIREBASE__', JSON.stringify(read('src/firebase-config.json'))));
 writeFileSync('dist/shop.js', readFileSync('src/shop.js', 'utf8').replaceAll('__API__', API));
 writeFileSync('dist/admin/index.html', rebase(readFileSync('admin/index.html', 'utf8').replaceAll('__REPO__', REPO).replaceAll('__API__', API)));
 
@@ -99,10 +105,11 @@ for (const p of live) {
 <article class="product"><img src="/${e(p.image || 'assets/logo.png')}" alt="${e(p.title)}">
 <div><small>${e(p.category)}</small><h1>${e(p.title)}</h1><p class="lead">${e(p.summary)}</p>
 <p class="price"><b>${money(p.price)}</b>${p.oldPrice > p.price ? ` <s>৳${Number(p.oldPrice)}</s>` : ''}</p>
+${p.price > 0 ? `<div class="coupon"><input id="coupon" placeholder="কুপন কোড থাকলে দিন" maxlength="24"><button type="button" class="btn ghost" id="apply" data-slug="${p.slug}">প্রয়োগ</button></div>` : ''}
 ${p.price > 0 ? `<div class="buyer"><input id="bname" placeholder="আপনার নাম (ইনভয়েসে থাকবে)" maxlength="60" autocomplete="name"><input id="bphone" placeholder="মোবাইল নম্বর (ঐচ্ছিক)" inputmode="tel" maxlength="20" autocomplete="tel"></div>
 <button class="btn wide" data-buy="${p.slug}">এখনই কিনুন</button>` : `<a class="btn wide" href="/api/download?free=${p.slug}">ফ্রি ডাউনলোড</a>`}
 <p class="msg" role="status"></p>
-<ul class="safe"><li>ডিজিটাল পণ্য, কুরিয়ার নেই</li><li>পেমেন্ট যাচাই হলে ডাউনলোড</li><li>অর্ডার আইডি দিয়ে পরে আবার নামানো যায়</li></ul>
+<ul class="safe"><li>ডিজিটাল পণ্য, কুরিয়ার নেই</li><li>পেমেন্ট যাচাই হলে ডাউনলোড</li><li>Google অ্যাকাউন্টে কেনা জিনিস সংরক্ষিত থাকে</li></ul>
 <h3>বিস্তারিত</h3>${paras(p.description)}</div></article>
 ${p.shots?.length ? `<h2>স্ক্রিনশট</h2><div class="shots">${p.shots.map((x, i) => `<a href="/${e(x)}" target="_blank"><img src="/${e(x)}" alt="${e(p.title)} স্ক্রিনশট ${i + 1}" loading="lazy"></a>`).join('')}</div>` : ''}
 ${live.some((x) => x.slug !== p.slug && x.category === p.category) ? `<h2>আরও দেখুন</h2><div class="grid">${live.filter((x) => x.slug !== p.slug && x.category === p.category).slice(0, 4).map(card).join('')}</div>` : ''}`,
@@ -124,6 +131,12 @@ page('invoice/', `ইনভয়েস | ${s.name}`, 'অর্ডারের 
 <p class="inv-help">${e(s.name)} থেকে কেনাকাটার জন্য ধন্যবাদ।</p></section>
 <p class="inv-actions" id="inv-msg" role="status">ইনভয়েস তৈরি হচ্ছে…</p>
 <p class="inv-actions"><button class="btn" id="print" hidden>PDF ডাউনলোড / প্রিন্ট</button></p>`, { noindex: true });
+
+page('account/', `আমার কেনাকাটা | ${s.name}`, 'আপনার কেনা পণ্য', `
+<section class="box" id="account"><h1>আমার কেনাকাটা</h1><p id="who">Google দিয়ে লগইন করলে আপনার কেনা সব পণ্য এখানে পাবেন।</p>
+<button class="btn" id="login">Google দিয়ে লগইন</button>
+<div id="purchases"></div>
+<p><a href="/order/">অর্ডার আইডি দিয়ে পুরনো কেনাকাটা যুক্ত করুন</a></p></section>`, { noindex: true });
 
 page('contact/', `যোগাযোগ | ${s.name}`, `${s.name}-এর সাথে যোগাযোগ`, `
 <section class="box"><h1>যোগাযোগ</h1>

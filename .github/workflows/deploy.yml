@@ -24,6 +24,7 @@ jobs:
       BNPAY_API_KEY: ${{ secrets.BNPAY_API_KEY }}
       BNPAY_WEBHOOK_SECRET: ${{ secrets.BNPAY_WEBHOOK_SECRET }}
       FILES_TOKEN: ${{ secrets.FILES_TOKEN }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       WORKER_NAME: ${{ vars.WORKER_NAME || 'craftbyte' }}
       FILES_REPO: ${{ vars.FILES_REPO || 'gh-builder-android/craftbyte-files' }}
       BNPAY_URL: ${{ vars.BNPAY_URL || 'https://bnpay-gateway.muhammedomor-dev.workers.dev' }}
@@ -39,7 +40,7 @@ jobs:
 
       - name: Check settings
         run: |
-          for n in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID BNPAY_API_KEY BNPAY_WEBHOOK_SECRET FILES_TOKEN SETUP_TOKEN; do
+          for n in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID BNPAY_API_KEY BNPAY_WEBHOOK_SECRET FILES_TOKEN SETUP_TOKEN FIREBASE_SERVICE_ACCOUNT; do
             if [ -z "${!n}" ]; then echo "::error::Missing secret $n"; exit 1; fi
           done
 
@@ -74,7 +75,7 @@ jobs:
             compatibility_date: "2024-12-01",
             compatibility_flags: ["global_fetch_strictly_public"],
             workers_dev: true,
-            vars: { BNPAY_URL: e.BNPAY_URL.replace(/\/+$/, ""), SITE_URL: e.SITE_URL, FILES_REPO: e.FILES_REPO, SHOP_REPO: e.GITHUB_REPOSITORY },
+            vars: { BNPAY_URL: e.BNPAY_URL.replace(/\/+$/, ""), SITE_URL: e.SITE_URL, FILES_REPO: e.FILES_REPO, SHOP_REPO: e.GITHUB_REPOSITORY, FIREBASE_PROJECT_ID: require("./src/firebase-config.json").projectId },
           }));'
 
       - name: Deploy
@@ -82,7 +83,7 @@ jobs:
 
       - name: Save Worker secrets
         run: |
-          for n in BNPAY_API_KEY BNPAY_WEBHOOK_SECRET FILES_TOKEN; do
+          for n in BNPAY_API_KEY BNPAY_WEBHOOK_SECRET FILES_TOKEN FIREBASE_SERVICE_ACCOUNT; do
             printf '%s' "${!n}" | npx --yes wrangler@4 secret put "$n"
           done
 
