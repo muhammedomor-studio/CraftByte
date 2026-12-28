@@ -93,3 +93,20 @@ header nav{align-items:center}
   .grid{grid-template-columns:repeat(2,1fr);gap:10px}.card div{padding:10px}.card h3{font-size:15px}.card p{display:none}
 }
 @media print{.tabs{display:none!important}}
+
+/* storefront */
+.hero{display:grid;grid-template-columns:1fr;gap:8px;text-align:center;margin-top:16px;padding:22px 18px;border:1px solid var(--line);border-radius:28px;background:radial-gradient(600px 300px at 85% 0,#00f0cb2b,transparent),linear-gradient(150deg,#0f1b26,#070b10)}
+.hero-art{order:-1}.hero .hero-art img{width:150px;height:150px}.hero h1{font-size:clamp(28px,6vw,48px)}
+.pill{display:inline-block;border:1px solid var(--teal);color:var(--teal);border-radius:99px;padding:0 14px;font-size:13px}
+.cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+@media(min-width:780px){.hero{grid-template-columns:1.3fr 1fr;align-items:center;text-align:left;padding:44px}.hero-art{order:0;text-align:center}.hero .hero-art img{width:300px;height:300px}.hero h1,.hero p{margin-left:0}.cta{justify-content:flex-start}}
+.features svg{color:var(--teal);display:block;margin-bottom:6px}
+@media(max-width:720px){.features{grid-template-columns:repeat(2,1fr)}#stats,#totals{grid-template-columns:repeat(auto-fit,minmax(90px,1fr))}}
+.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.cats a{border:1px solid var(--line);border-radius:var(--r);padding:16px;background:linear-gradient(160deg,#11222a,var(--panel));color:var(--text)}
+.cats a:hover{border-color:var(--teal)}.cats strong,.cats span{display:block}.cats span{color:var(--muted);font-size:14px}
+.band{text-align:center;margin-top:48px;border-radius:24px;padding:8px 18px 28px;background:linear-gradient(135deg,#00f0cb22,#00a7c422);border:1px solid var(--line)}.band h2{margin-top:20px}
+.agree{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:14px;cursor:pointer}
+.agree input{width:20px;height:20px;flex:0 0 20px;margin:3px 0 0;accent-color:var(--teal)}.agree.warn{border-color:#ff6b6b}
+.policy{max-width:760px;margin:24px auto}.policy h2{text-align:left;font-size:19px;margin:28px 0 6px;color:var(--teal)}.policy p{color:#c6d5dc}
+.ptabs{display:flex;gap:8px;overflow-x:auto}.ptabs a{white-space:nowrap;border:1px solid var(--line);border-radius:99px;padding:4px 14px;color:var(--text)}.ptabs .on{background:var(--teal);color:var(--ink)}

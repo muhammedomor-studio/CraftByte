@@ -44,11 +44,16 @@ $('#apply')?.addEventListener('click', async () => {
 // Buy
 document.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', async () => {
   const msg = $('.msg');
+  if (!$('#agree').checked) {
+    msg.textContent = 'কিনতে হলে আগে শর্তাবলির বক্সে টিক দিন।';
+    $('.agree').classList.add('warn');
+    return;
+  }
   b.disabled = true;
   try {
     await signIn();
     msg.textContent = 'পেমেন্ট পেজ খোলা হচ্ছে…';
-    const res = await authed('/api/buy', { method: 'POST', body: JSON.stringify({ slug: b.dataset.buy, name: $('#bname')?.value || auth().user.displayName, phone: $('#bphone')?.value, coupon: $('#coupon')?.value }) });
+    const res = await authed('/api/buy', { method: 'POST', body: JSON.stringify({ slug: b.dataset.buy, name: $('#bname')?.value || auth().user.displayName, phone: $('#bphone')?.value, coupon: $('#coupon')?.value, agree: true }) });
     const data = await res.json();
     if (!res.ok) throw new Error(ERR[data.error] || data.error);
     save(data.id);
@@ -157,3 +162,8 @@ async function invoice() {
   $('#print').onclick = () => print();
 }
 if ($('#invoice')) invoice();
+
+// Category tiles select the matching filter
+document.querySelectorAll('[data-go]').forEach((a) => a.addEventListener('click', () => {
+  [...document.querySelectorAll('.chips button')].find((b) => b.dataset.c === a.dataset.go)?.click();
+}));

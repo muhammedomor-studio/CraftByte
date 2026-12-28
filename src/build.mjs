@@ -1,4 +1,5 @@
 // Builds the static shop into dist/ and the server price list into src/catalog.js
+import { terms, privacy, refund, UPDATED } from './policies.mjs';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync } from 'node:fs';
 
 const read = (f) => JSON.parse(readFileSync(f, 'utf8'));
@@ -49,7 +50,8 @@ ${s.notice ? `<div class="notice">${e(s.notice)}</div>` : ''}
 <main>${body}</main>
 <footer><div class="foot">
 <div><a class="brand" href="/"><img src="/assets/logo.png" alt="" width="44" height="44">${e(s.name)}</a><p>${e(s.footer)}</p></div>
-<div><strong>লিংক</strong><a href="/">হোম</a><a href="/order/">আমার অর্ডার</a><a href="/terms/">শর্তাবলি</a></div>
+<div><strong>লিংক</strong><a href="/">হোম</a><a href="/order/">আমার অর্ডার</a><a href="/account/">আমার কেনাকাটা</a></div>
+<div><strong>পলিসি</strong><a href="/terms/">শর্তাবলি</a><a href="/privacy/">প্রাইভেসি পলিসি</a><a href="/refund/">রিফান্ড পলিসি</a></div>
 <div><strong>সহায়তা</strong><a href="/contact/">যোগাযোগ</a>${s.support ? `<a href="tel:${e(phone(s.support))}">${e(s.support)}</a>` : ''}${s.email ? `<a href="mailto:${e(s.email)}">${e(s.email)}</a>` : ''}</div>
 </div><div class="copy">© ${new Date().getFullYear()} ${e(s.name)} · বিকাশ ও নগদে পেমেন্ট</div></footer>
 ${s.whatsapp ? `<a class="wa" href="https://wa.me/${wa(s.whatsapp)}" rel="noopener" aria-label="WhatsApp-এ মেসেজ দিন">${WA_ICON}</a>` : ''}
@@ -77,12 +79,16 @@ writeFileSync('dist/admin/index.html', rebase(readFileSync('admin/index.html', '
 
 const cats = [...new Set(live.map((p) => p.category).filter(Boolean))];
 page('', `${s.name} | ${s.tagline}`, s.footer, `
-<section class="hero"><img src="/assets/logo.png" alt="${e(s.name)}" width="170" height="170"><h1>${e(s.tagline)}</h1><p>${e(s.footer)}</p>
-<a class="btn" href="#products">পণ্য দেখুন</a></section>
+<section class="hero">
+<div class="hero-text"><span class="pill">ডিজিটাল মার্কেট</span><h1>${e(s.tagline)}</h1><p>${e(s.footer)}</p>
+<div class="cta"><a class="btn" href="#products">কেনাকাটা শুরু করুন</a><a class="btn ghost" href="/account/">আমার কেনাকাটা</a></div></div>
+<div class="hero-art"><img src="/assets/logo.png" alt="${e(s.name)}" width="300" height="300"></div></section>
 <section class="features">
-<div><strong>দ্রুত ডাউনলোড</strong><span>পেমেন্ট যাচাই হলেই ফাইল</span></div>
-<div><strong>বিকাশ ও নগদ</strong><span>দেশি পেমেন্টে সহজে কিনুন</span></div>
-<div><strong>সরাসরি সহায়তা</strong><span>সমস্যা হলে আমাদের জানান</span></div></section>
+<div>${icon('M13 2L4 14h7l-1 8 9-12h-7z')}<strong>দ্রুত ডাউনলোড</strong><span>পেমেন্ট যাচাই হলেই ফাইল</span></div>
+<div>${icon('M3 7h18v11H3zM3 10h18')}<strong>বিকাশ ও নগদ</strong><span>দেশি পেমেন্টে সহজে কিনুন</span></div>
+<div>${icon('M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5')}<strong>সংরক্ষিত কেনাকাটা</strong><span>Google অ্যাকাউন্টে থেকে যায়</span></div>
+<div>${icon('M4 5h16v11H9l-5 4z')}<strong>সরাসরি সহায়তা</strong><span>সমস্যা হলে আমাদের জানান</span></div></section>
+${cats.length > 1 ? `<h2>ক্যাটাগরি</h2><div class="cats">${cats.map((c) => `<a href="#products" data-go="${e(c)}"><strong>${e(c)}</strong><span>${live.filter((p) => p.category === c).length}টি পণ্য</span></a>`).join('')}</div>` : ''}
 <h2 id="products">আমাদের পণ্য</h2>
 ${live.length ? `<input id="q" type="search" placeholder="পণ্য খুঁজুন…" aria-label="পণ্য খুঁজুন">
 <div class="chips"><button class="on" data-c="">সব</button>${cats.map((c) => `<button data-c="${e(c)}">${e(c)}</button>`).join('')}</div>
@@ -95,7 +101,9 @@ ${live.length ? `<input id="q" type="search" placeholder="পণ্য খুঁ
 <h2>সাধারণ প্রশ্ন</h2>
 <details><summary>কুরিয়ারে কিছু পাঠানো হয়?</summary><p>না। সব পণ্য ডিজিটাল, অনলাইনে ডাউনলোড করবেন।</p></details>
 <details><summary>ডাউনলোড পেজ বন্ধ হয়ে গেলে?</summary><p>"আমার অর্ডার" পেজে অর্ডার আইডি দিলেই আবার পাবেন।</p></details>
-<details><summary>টাকা দিয়েও ফাইল পাইনি?</summary><p>অর্ডার আইডি ও ট্রানজেকশন আইডি নিয়ে <a href="/contact/">যোগাযোগ করুন</a>।</p></details>`,
+<details><summary>টাকা দিয়েও ফাইল পাইনি?</summary><p>অর্ডার আইডি ও ট্রানজেকশন আইডি নিয়ে <a href="/contact/">যোগাযোগ করুন</a>।</p></details>
+<details><summary>রিফান্ড পাওয়া যায়?</summary><p>সাধারণত না। ব্যতিক্রমগুলো <a href="/refund/">রিফান্ড পলিসিতে</a> লেখা আছে।</p></details>
+<section class="band"><h2>সাহায্য দরকার?</h2><p>কেনার আগে বা পরে যেকোনো প্রশ্ন করুন।</p><a class="btn" href="/contact/">যোগাযোগ করুন</a></section>`,
   { ld: { '@context': 'https://schema.org', '@type': 'Organization', name: s.name, url: SITE, logo: SITE + '/assets/logo.png' } });
 
 for (const p of live) {
@@ -107,6 +115,7 @@ for (const p of live) {
 <p class="price"><b>${money(p.price)}</b>${p.oldPrice > p.price ? ` <s>৳${Number(p.oldPrice)}</s>` : ''}</p>
 ${p.price > 0 ? `<div class="coupon"><input id="coupon" placeholder="কুপন কোড থাকলে দিন" maxlength="24"><button type="button" class="btn ghost" id="apply" data-slug="${p.slug}">প্রয়োগ</button></div>` : ''}
 ${p.price > 0 ? `<div class="buyer"><input id="bname" placeholder="আপনার নাম (ইনভয়েসে থাকবে)" maxlength="60" autocomplete="name"><input id="bphone" placeholder="মোবাইল নম্বর (ঐচ্ছিক)" inputmode="tel" maxlength="20" autocomplete="tel"></div>
+<label class="agree"><input type="checkbox" id="agree" autocomplete="off"><span>আমি <a href="/terms/" target="_blank">শর্তাবলি</a>, <a href="/privacy/" target="_blank">প্রাইভেসি পলিসি</a> ও <a href="/refund/" target="_blank">রিফান্ড পলিসি</a> পড়েছি ও মেনে নিচ্ছি। ডিজিটাল পণ্যে সাধারণত রিফান্ড নেই।</span></label>
 <button class="btn wide" data-buy="${p.slug}">এখনই কিনুন</button>` : `<a class="btn wide" href="/api/download?free=${p.slug}">ফ্রি ডাউনলোড</a>`}
 <p class="msg" role="status"></p>
 <ul class="safe"><li>ডিজিটাল পণ্য, কুরিয়ার নেই</li><li>পেমেন্ট যাচাই হলে ডাউনলোড</li><li>Google অ্যাকাউন্টে কেনা জিনিস সংরক্ষিত থাকে</li></ul>
@@ -145,14 +154,22 @@ ${s.support ? `<p>সাপোর্ট: <a href="tel:${e(phone(s.support))}">${
 ${s.email ? `<p>ইমেইল: <a href="mailto:${e(s.email)}">${e(s.email)}</a></p>` : ''}
 ${!s.whatsapp && !s.support && !s.email ? '<p>শীঘ্রই যোগাযোগের তথ্য যুক্ত হবে।</p>' : ''}</section>`);
 
-page('terms/', `শর্তাবলি | ${s.name}`, 'কেনাকাটার শর্তাবলি', `<section class="box"><h1>শর্তাবলি</h1>${paras(s.terms)}</section>`);
+const POLICIES = [['terms/', 'শর্তাবলি', terms], ['privacy/', 'প্রাইভেসি পলিসি', privacy], ['refund/', 'রিফান্ড পলিসি', refund]];
+for (const [path, title, sections] of POLICIES) {
+  page(path, `${title} | ${s.name}`, `${s.name}-এর ${title}`, `
+<article class="policy"><h1>${title}</h1><p class="lead">সর্বশেষ হালনাগাদ: ${UPDATED}</p>
+<nav class="ptabs">${POLICIES.map(([p, t]) => `<a href="/${p}"${p === path ? ' class="on"' : ''}>${t}</a>`).join('')}</nav>
+${sections.map(([h, ps]) => `<section><h2>${h}</h2>${ps.map((x) => `<p>${x}</p>`).join('')}</section>`).join('')}
+${path === 'terms/' && s.terms ? `<section><h2>অতিরিক্ত তথ্য</h2>${paras(s.terms)}</section>` : ''}
+<p><a class="btn" href="/contact/">প্রশ্ন থাকলে যোগাযোগ করুন</a></p></article>`);
+}
 
 writeFileSync('dist/site.webmanifest', JSON.stringify({ name: s.name, short_name: s.name, start_url: BASE + '/', display: 'standalone', background_color: '#05080c', theme_color: '#05080c', icons: [{ src: BASE + '/assets/logo.png', sizes: '512x512', type: 'image/png' }] }));
 
 page('404/', `পেজ পাওয়া যায়নি | ${s.name}`, 'পেজ পাওয়া যায়নি', '<section class="box"><h1>পেজটি পাওয়া যায়নি</h1><p><a class="btn" href="/">হোমে যান</a></p></section>', { noindex: true });
 cpSync('dist/404/index.html', 'dist/404.html');
 
-const urls = ['', 'contact/', 'terms/', ...live.map((p) => `p/${p.slug}/`)];
+const urls = ['', 'contact/', 'terms/', 'privacy/', 'refund/', ...live.map((p) => `p/${p.slug}/`)];
 writeFileSync('dist/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${e(SITE + '/' + u)}</loc></url>`).join('')}</urlset>`);
 
 // Server side catalog: includes hidden products so earlier buyers can still download.

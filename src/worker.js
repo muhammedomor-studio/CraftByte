@@ -171,10 +171,11 @@ async function handle(req, env) {
     if (url.pathname === '/api/buy' && req.method === 'POST') {
       const user = await verifyUser(env, req.headers.get('Authorization') || '');
       if (!user) return json({ error: 'login_required' }, 401);
-      const { slug, name, phone, coupon } = (await req.json().catch(() => null)) || {};
+      const { slug, name, phone, coupon, agree } = (await req.json().catch(() => null)) || {};
       const clean = (v, n) => String(v || '').trim().slice(0, n);
       const p = get(slug);
       if (!p || !p.active || p.price <= 0 || !p.file) return json({ error: 'unavailable' }, 400);
+      if (agree !== true) return json({ error: 'agreement_required' }, 400);
       let price = p.price;
       const used = code(coupon);
       if (used) {
@@ -182,7 +183,7 @@ async function handle(req, env) {
         if (price === null) return json({ error: 'bad_coupon' }, 400);
       }
       const site = env.SITE_URL.replace(/\/+$/, '');
-      const metadata = { product: slug, uid: user.uid, email: user.email, name: clean(name, 60), phone: clean(phone, 20), coupon: used };
+      const metadata = { product: slug, uid: user.uid, email: user.email, name: clean(name, 60), phone: clean(phone, 20), coupon: used, agreedAt: new Date().toISOString() };
       const res = await bnpay(env, '/orders', {
         method: 'POST',
         body: JSON.stringify({ amount: price.toFixed(2), external_ref: crypto.randomUUID(), redirect_url: site + '/order/', metadata }),
