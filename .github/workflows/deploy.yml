@@ -74,7 +74,7 @@ jobs:
             compatibility_date: "2024-12-01",
             compatibility_flags: ["global_fetch_strictly_public"],
             workers_dev: true,
-            vars: { BNPAY_URL: e.BNPAY_URL.replace(/\/+$/, ""), SITE_URL: e.SITE_URL, FILES_REPO: e.FILES_REPO },
+            vars: { BNPAY_URL: e.BNPAY_URL.replace(/\/+$/, ""), SITE_URL: e.SITE_URL, FILES_REPO: e.FILES_REPO, SHOP_REPO: e.GITHUB_REPOSITORY },
           }));'
 
       - name: Deploy

@@ -67,7 +67,7 @@ mkdirSync('dist/admin', { recursive: true });
 cpSync('assets', 'dist/assets', { recursive: true });
 cpSync('src/style.css', 'dist/style.css');
 writeFileSync('dist/shop.js', readFileSync('src/shop.js', 'utf8').replaceAll('__API__', API));
-writeFileSync('dist/admin/index.html', rebase(readFileSync('admin/index.html', 'utf8').replaceAll('__REPO__', REPO)));
+writeFileSync('dist/admin/index.html', rebase(readFileSync('admin/index.html', 'utf8').replaceAll('__REPO__', REPO).replaceAll('__API__', API)));
 
 const cats = [...new Set(live.map((p) => p.category).filter(Boolean))];
 page('', `${s.name} | ${s.tagline}`, s.footer, `
@@ -104,6 +104,7 @@ ${p.price > 0 ? `<div class="buyer"><input id="bname" placeholder="আপনা�
 <p class="msg" role="status"></p>
 <ul class="safe"><li>ডিজিটাল পণ্য, কুরিয়ার নেই</li><li>পেমেন্ট যাচাই হলে ডাউনলোড</li><li>অর্ডার আইডি দিয়ে পরে আবার নামানো যায়</li></ul>
 <h3>বিস্তারিত</h3>${paras(p.description)}</div></article>
+${p.shots?.length ? `<h2>স্ক্রিনশট</h2><div class="shots">${p.shots.map((x, i) => `<a href="/${e(x)}" target="_blank"><img src="/${e(x)}" alt="${e(p.title)} স্ক্রিনশট ${i + 1}" loading="lazy"></a>`).join('')}</div>` : ''}
 ${live.some((x) => x.slug !== p.slug && x.category === p.category) ? `<h2>আরও দেখুন</h2><div class="grid">${live.filter((x) => x.slug !== p.slug && x.category === p.category).slice(0, 4).map(card).join('')}</div>` : ''}`,
     { image, ld: { '@context': 'https://schema.org', '@type': 'Product', name: p.title, description: p.summary, image: SITE + image,
       offers: { '@type': 'Offer', price: Number(p.price), priceCurrency: 'BDT', availability: 'https://schema.org/InStock', url: `${SITE}/p/${p.slug}/` } } });

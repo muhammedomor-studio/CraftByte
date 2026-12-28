@@ -6,7 +6,9 @@
 <style>
 main{max-width:640px}label{display:block;margin:10px 0 2px;font-size:14px;color:var(--muted)}
 .row>span:first-of-type{flex:1;min-width:0}.row img{width:48px;height:48px;border-radius:10px;object-fit:cover;background:#000}
-.row .btn{padding:6px 12px}#stats{margin-top:12px;grid-template-columns:repeat(3,1fr)}
+.row .btn{padding:6px 12px}.thumbs{display:flex;gap:8px;flex-wrap:wrap}.thumbs span{position:relative}.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:10px}
+.thumbs button{position:absolute;top:2px;right:2px;border:0;border-radius:50%;width:24px;height:24px;cursor:pointer}progress{width:100%}
+#stats{margin-top:12px;grid-template-columns:repeat(3,1fr)}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:10px 0}
 #status{position:sticky;top:0;z-index:2;background:var(--bg);color:var(--teal);padding:6px 0;margin:0;overflow-wrap:anywhere}
 </style></head>
@@ -32,13 +34,18 @@ main{max-width:640px}label{display:block;margin:10px 0 2px;font-size:14px;color:
 <form id="product" class="box" hidden>
 <label>নাম</label><input name="title" required>
 <label>লিংকের নাম (ইংরেজি ছোট হাতের অক্ষর, সংখ্যা, -)</label><input name="slug" pattern="[a-z0-9][a-z0-9\-]*" required>
-<label>ক্যাটাগরি</label><input name="category" required>
+<label>ক্যাটাগরি (বেছে নিন বা নতুন লিখুন)</label><input name="category" list="cats" required>
+<datalist id="cats"><option value="অ্যাপ"><option value="ই-বুক"><option value="সফটওয়্যার"><option value="টেমপ্লেট"><option value="কোর্স"></datalist>
 <label>দাম (৳, ফ্রি হলে 0)</label><input name="price" type="number" min="0" step="1" required>
 <label>আগের দাম (না থাকলে 0)</label><input name="oldPrice" type="number" min="0" step="1" value="0">
 <label>ছোট বিবরণ (SEO-তেও যাবে)</label><input name="summary" required>
 <label>বিস্তারিত</label><textarea name="description" rows="6"></textarea>
-<label>ছবি</label><input name="photo" type="file" accept="image/*">
-<label>প্রাইভেট রিপোর ফাইলের নাম (যেমন books/guide.pdf)</label><input name="file" required>
+<label>মূল ছবি (কভার / আইকন)</label><input name="photo" type="file" accept="image/*">
+<label>স্ক্রিনশট (একসাথে কয়েকটি বাছা যাবে)</label><input name="shots" type="file" accept="image/*" multiple>
+<div id="shotlist" class="thumbs"></div>
+<label>পণ্যের ফাইল: APK, PDF, ZIP ইত্যাদি (সর্বোচ্চ ১০০ MB)</label><input name="upload" type="file">
+<progress id="bar" max="100" hidden></progress>
+<label>বর্তমান ফাইল (আপলোড করলে নিজে বসে যাবে)</label><input name="file">
 <label><input name="active" type="checkbox" checked>শপে দেখাবে</label>
 <p><button class="btn">সেভ করুন</button> <button type="button" class="btn ghost" id="cancel">বাতিল</button></p>
 </form>
@@ -64,6 +71,46 @@ const $ = (s) => document.querySelector(s);
 let token = sessionStorage.getItem('cb_token') || '';
 let products = [];
 let editing = null;
+let shots = [];
+
+// Screenshots already saved on this product; × removes one when you save.
+function renderShots() {
+  const box = $('#shotlist');
+  box.textContent = '';
+  shots.forEach((path, i) => {
+    const wrap = document.createElement('span');
+    const img = document.createElement('img');
+    img.src = '../' + path;
+    img.alt = 'স্ক্রিনশট ' + (i + 1);
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.textContent = '×';
+    x.onclick = () => { shots.splice(i, 1); renderShots(); };
+    wrap.append(img, x);
+    box.append(wrap);
+  });
+}
+
+// Send the file through the shop's Worker to the private repo.
+function uploadFile(file) {
+  return new Promise((resolve, reject) => {
+    if (file.size > 100 * 1024 * 1024) return reject(new Error('ফাইল ১০০ MB-এর বেশি'));
+    const bar = $('#bar');
+    bar.hidden = false;
+    const x = new XMLHttpRequest();
+    x.open('POST', '__API__/api/admin/upload?name=' + encodeURIComponent(file.name));
+    x.setRequestHeader('Authorization', 'Bearer ' + token);
+    x.upload.onprogress = (e) => { bar.value = (e.loaded / e.total) * 100; };
+    x.onload = () => {
+      bar.hidden = true;
+      let data = {};
+      try { data = JSON.parse(x.responseText); } catch {}
+      if (x.status === 200) resolve(data.file); else reject(new Error('ফাইল আপলোড ' + (data.error || x.status)));
+    };
+    x.onerror = () => { bar.hidden = true; reject(new Error('ফাইল আপলোড হয়নি (নেটওয়ার্ক)')); };
+    x.send(file);
+  });
+}
 
 const say = (t) => { $('#status').textContent = t; };
 
@@ -152,6 +199,8 @@ function open(p) {
   f.reset();
   if (p) for (const k of ['title', 'slug', 'category', 'price', 'oldPrice', 'summary', 'description', 'file']) f.elements[k].value = p[k] ?? '';
   if (p) f.elements.active.checked = p.active;
+  shots = [...(p?.shots || [])];
+  renderShots();
   f.elements.slug.readOnly = !!p;
   f.hidden = false;
   f.scrollIntoView({ behavior: 'smooth' });
@@ -187,7 +236,13 @@ $('#product').addEventListener('submit', (ev) => {
     let image = editing?.image || '';
     const photo = f.elements.photo.files[0];
     if (photo) image = await uploadImage(photo, slug);
-    const item = { slug, title: v('title'), category: v('category'), price: Number(v('price')), oldPrice: Number(v('oldPrice') || 0), summary: v('summary'), description: v('description'), image, file: v('file').replace(/^\/+/, ''), active: f.elements.active.checked };
+    let file = v('file').replace(/^\/+/, '');
+    const picked = f.elements.upload.files[0];
+    if (picked) { file = await uploadFile(picked); f.elements.file.value = file; f.elements.upload.value = ''; }
+    if (!file) throw new Error('পণ্যের ফাইল বাছাই করুন');
+    for (const shot of f.elements.shots.files) shots.push(await uploadImage(shot, slug));
+    f.elements.shots.value = '';
+    const item = { slug, title: v('title'), category: v('category'), price: Number(v('price')), oldPrice: Number(v('oldPrice') || 0), summary: v('summary'), description: v('description'), image, shots, file, active: f.elements.active.checked };
     products = await updateJson('data/products.json', (all) => {
       const i = all.findIndex((x) => x.slug === slug);
       if (i < 0) all.unshift(item); else all[i] = item;
