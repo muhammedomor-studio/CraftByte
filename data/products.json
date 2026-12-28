@@ -7,8 +7,8 @@
     "oldPrice": 0,
     "summary": "পরীক্ষার জন্য। চালু করে দেখুন, তারপর মুছে দিন।",
     "description": "এটি একটি নমুনা পণ্য।",
-    "image": "",
+    "image": "assets/uploads/sample-1798431476139.webp",
     "file": "sample.txt",
-    "active": false
+    "active": true
   }
 ]
