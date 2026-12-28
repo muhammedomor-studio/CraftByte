@@ -5,11 +5,10 @@
 <link rel="icon" href="/assets/favicon.png"><link rel="stylesheet" href="/style.css">
 <style>
 main{max-width:640px}label{display:block;margin:10px 0 2px;font-size:14px;color:var(--muted)}
-textarea,select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit}
+.row>span:first-of-type{flex:1;min-width:0}.row img{width:48px;height:48px;border-radius:10px;object-fit:cover;background:#000}
+.row .btn{padding:6px 12px}#stats{margin-top:12px;grid-template-columns:repeat(3,1fr)}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:10px 0}
-.ghost{background:none;color:var(--text);border:1px solid var(--line)}
-#status{position:sticky;top:0;background:var(--bg);color:var(--teal);padding:6px 0;margin:0;overflow-wrap:anywhere}
-input[type=checkbox]{width:auto;margin-right:8px}
+#status{position:sticky;top:0;z-index:2;background:var(--bg);color:var(--teal);padding:6px 0;margin:0;overflow-wrap:anywhere}
 </style></head>
 <body><main>
 <h1>CraftByte অ্যাডমিন</h1>
@@ -24,7 +23,9 @@ input[type=checkbox]{width:auto;margin-right:8px}
 <div id="app" hidden>
 <p><button class="btn ghost" id="logout">লগআউট</button> <a href="https://github.com/__REPO__/actions" target="_blank" rel="noopener">ডিপ্লয়ের অবস্থা</a> · <a href="/" target="_blank">শপ দেখুন</a></p>
 
+<div class="features" id="stats"></div>
 <h2>পণ্য</h2>
+<input id="search" type="search" placeholder="পণ্য খুঁজুন…">
 <div id="list"></div>
 <p><button class="btn" id="new">+ নতুন পণ্য</button></p>
 
@@ -112,8 +113,22 @@ async function uploadImage(file, slug) {
 function render() {
   const list = $('#list');
   list.textContent = '';
-  if (!products.length) list.textContent = 'কোনো পণ্য নেই।';
-  for (const p of products) {
+  const stats = $('#stats');
+  stats.textContent = '';
+  const live = products.filter((p) => p.active).length;
+  for (const [label, n] of [['মোট পণ্য', products.length], ['চালু', live], ['লুকানো', products.length - live]]) {
+    const box = document.createElement('div');
+    const big = document.createElement('b');
+    big.textContent = n;
+    const small = document.createElement('span');
+    small.textContent = ' ' + label;
+    box.append(big, small);
+    stats.append(box);
+  }
+  const q = $('#search').value.trim().toLowerCase();
+  const shown = products.filter((p) => p.title.toLowerCase().includes(q));
+  if (!shown.length) list.textContent = 'কোনো পণ্য নেই।';
+  for (const p of shown) {
     const row = document.createElement('div');
     row.className = 'row';
     const name = document.createElement('span');
@@ -122,7 +137,11 @@ function render() {
     const button = (label, fn) => { const b = document.createElement('button'); b.className = 'btn ghost'; b.textContent = label; b.onclick = fn; actions.append(b, ' '); };
     button('এডিট', () => open(p));
     button('মুছুন', () => remove(p));
-    row.append(name, actions);
+    const thumb = document.createElement('img');
+    thumb.alt = '';
+    thumb.onerror = () => { thumb.onerror = null; thumb.src = '/assets/logo.png'; };
+    thumb.src = '/' + (p.image || 'assets/logo.png');
+    row.append(thumb, name, actions);
     list.append(row);
   }
 }
@@ -185,6 +204,7 @@ $('#settings').addEventListener('submit', (ev) => {
   run(ev.submitter, () => updateJson('data/settings.json', (s) => ({ ...s, ...values }), 'Update settings'));
 });
 
+$('#search').oninput = render;
 $('#new').onclick = () => open(null);
 $('#cancel').onclick = () => { $('#product').hidden = true; };
 $('#logout').onclick = () => { sessionStorage.removeItem('cb_token'); location.reload(); };

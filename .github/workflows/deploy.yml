@@ -37,6 +37,18 @@ jobs:
             if [ -z "${!n}" ]; then echo "::error::Missing secret $n"; exit 1; fi
           done
 
+      - name: Create private files repo if missing
+        run: |
+          export GH_TOKEN="$FILES_TOKEN"
+          if ! gh api "repos/$FILES_REPO" >/dev/null 2>&1; then
+            gh repo create "$FILES_REPO" --private --add-readme
+            sleep 3
+            gh api -X PUT "repos/$FILES_REPO/contents/sample.txt" -f message="Add sample file" -f content="$(echo 'CraftByte sample download' | base64)" >/dev/null
+          fi
+          if [ "$(gh api "repos/$FILES_REPO" --jq .private)" != "true" ]; then
+            echo "::error::$FILES_REPO must be private"; exit 1
+          fi
+
       - name: Build shop
         run: node src/build.mjs
 

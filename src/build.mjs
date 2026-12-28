@@ -32,17 +32,19 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <meta property="og:image" content="${e(SITE + image)}"><meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#05070a">
 <link rel="icon" href="/assets/favicon.png"><link rel="apple-touch-icon" href="/assets/icon-180.png">
+<link rel="manifest" href="/site.webmanifest">
 <link rel="stylesheet" href="/style.css">
 ${ld ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>` : ''}
 </head><body>
-<header><a class="brand" href="/"><img src="/assets/logo.png" alt="" width="38" height="38">${e(s.name)}</a>
-<nav><a href="/order/">আমার অর্ডার</a><a href="/contact/">যোগাযোগ</a></nav></header>
+<header><div class="bar"><a class="brand" href="/"><img src="/assets/logo.png" alt="" width="40" height="40">${e(s.name)}</a>
+<nav><a href="/#products">পণ্য</a><a href="/order/">আমার অর্ডার</a><a href="/contact/">যোগাযোগ</a></nav></div></header>
 ${s.notice ? `<div class="notice">${e(s.notice)}</div>` : ''}
 <main>${body}</main>
-<footer><img src="/assets/logo.png" alt="${e(s.name)}" width="56" height="56" loading="lazy">
-<p>${e(s.footer)}</p>
-<p><a href="/">হোম</a> · <a href="/order/">আমার অর্ডার</a> · <a href="/terms/">শর্তাবলি</a> · <a href="/contact/">যোগাযোগ</a></p>
-<small>© ${new Date().getFullYear()} ${e(s.name)}</small></footer>
+<footer><div class="foot">
+<div><a class="brand" href="/"><img src="/assets/logo.png" alt="" width="44" height="44">${e(s.name)}</a><p>${e(s.footer)}</p></div>
+<div><strong>লিংক</strong><a href="/">হোম</a><a href="/order/">আমার অর্ডার</a><a href="/terms/">শর্তাবলি</a></div>
+<div><strong>সহায়তা</strong><a href="/contact/">যোগাযোগ</a>${s.support ? `<a href="tel:${e(phone(s.support))}">${e(s.support)}</a>` : ''}${s.email ? `<a href="mailto:${e(s.email)}">${e(s.email)}</a>` : ''}</div>
+</div><div class="copy">© ${new Date().getFullYear()} ${e(s.name)} · বিকাশ ও নগদে পেমেন্ট</div></footer>
 ${s.whatsapp ? `<a class="wa" href="https://wa.me/${wa(s.whatsapp)}" rel="noopener">WhatsApp</a>` : ''}
 <script src="/shop.js" defer></script>
 </body></html>`;
@@ -51,6 +53,7 @@ ${s.whatsapp ? `<a class="wa" href="https://wa.me/${wa(s.whatsapp)}" rel="noopen
 }
 
 const card = (p) => `<a class="card" href="/p/${p.slug}/" data-cat="${e(p.category)}" data-text="${e((p.title + ' ' + p.summary + ' ' + p.category).toLowerCase())}">
+${p.price === 0 ? '<span class="tag">ফ্রি</span>' : p.oldPrice > p.price ? `<span class="tag">${Math.round((1 - p.price / p.oldPrice) * 100)}% ছাড়</span>` : ''}
 <img src="/${e(p.image || 'assets/logo.png')}" alt="${e(p.title)}" loading="lazy">
 <div><small>${e(p.category)}</small><h3>${e(p.title)}</h3><p>${e(p.summary)}</p>
 <b>${money(p.price)}</b>${p.oldPrice > p.price ? ` <s>৳${Number(p.oldPrice)}</s>` : ''}</div></a>`;
@@ -64,20 +67,39 @@ writeFileSync('dist/admin/index.html', readFileSync('admin/index.html', 'utf8').
 
 const cats = [...new Set(live.map((p) => p.category).filter(Boolean))];
 page('', `${s.name} | ${s.tagline}`, s.footer, `
-<section class="hero"><img src="/assets/logo.png" alt="${e(s.name)}" width="150" height="150"><h1>${e(s.name)}</h1><p>${e(s.tagline)}</p></section>
+<section class="hero"><img src="/assets/logo.png" alt="${e(s.name)}" width="170" height="170"><h1>${e(s.tagline)}</h1><p>${e(s.footer)}</p>
+<a class="btn" href="#products">পণ্য দেখুন</a></section>
+<section class="features">
+<div><strong>দ্রুত ডাউনলোড</strong><span>পেমেন্ট যাচাই হলেই ফাইল</span></div>
+<div><strong>বিকাশ ও নগদ</strong><span>দেশি পেমেন্টে সহজে কিনুন</span></div>
+<div><strong>সরাসরি সহায়তা</strong><span>সমস্যা হলে আমাদের জানান</span></div></section>
+<h2 id="products">আমাদের পণ্য</h2>
 ${live.length ? `<input id="q" type="search" placeholder="পণ্য খুঁজুন…" aria-label="পণ্য খুঁজুন">
 <div class="chips"><button class="on" data-c="">সব</button>${cats.map((c) => `<button data-c="${e(c)}">${e(c)}</button>`).join('')}</div>
-<div class="grid">${live.map(card).join('')}</div>` : '<p class="empty">শীঘ্রই পণ্য আসছে।</p>'}`,
+<div class="grid">${live.map(card).join('')}</div>` : '<p class="empty">শীঘ্রই পণ্য আসছে।</p>'}
+<h2>যেভাবে কিনবেন</h2>
+<section class="steps">
+<div><i>১</i><strong>পণ্য বেছে নিন</strong><span>বিবরণ পড়ে "এখনই কিনুন" চাপুন</span></div>
+<div><i>২</i><strong>পেমেন্ট করুন</strong><span>বিকাশ বা নগদে, পেমেন্ট পেজের নির্দেশনা মেনে</span></div>
+<div><i>৩</i><strong>ডাউনলোড করুন</strong><span>"আমার অর্ডার" পেজ থেকে</span></div></section>
+<h2>সাধারণ প্রশ্ন</h2>
+<details><summary>কুরিয়ারে কিছু পাঠানো হয়?</summary><p>না। সব পণ্য ডিজিটাল, অনলাইনে ডাউনলোড করবেন।</p></details>
+<details><summary>ডাউনলোড পেজ বন্ধ হয়ে গেলে?</summary><p>"আমার অর্ডার" পেজে অর্ডার আইডি দিলেই আবার পাবেন।</p></details>
+<details><summary>টাকা দিয়েও ফাইল পাইনি?</summary><p>অর্ডার আইডি ও ট্রানজেকশন আইডি নিয়ে <a href="/contact/">যোগাযোগ করুন</a>।</p></details>`,
   { ld: { '@context': 'https://schema.org', '@type': 'Organization', name: s.name, url: SITE, logo: SITE + '/assets/logo.png' } });
 
 for (const p of live) {
   const image = '/' + (p.image || 'assets/og.jpg');
   page(`p/${p.slug}/`, `${p.title} | ${s.name}`, p.summary, `
+<p class="crumbs"><a href="/">হোম</a> / ${e(p.category)} / ${e(p.title)}</p>
 <article class="product"><img src="/${e(p.image || 'assets/logo.png')}" alt="${e(p.title)}">
 <div><small>${e(p.category)}</small><h1>${e(p.title)}</h1><p class="lead">${e(p.summary)}</p>
 <p class="price"><b>${money(p.price)}</b>${p.oldPrice > p.price ? ` <s>৳${Number(p.oldPrice)}</s>` : ''}</p>
-${p.price > 0 ? `<button class="btn" data-buy="${p.slug}">এখনই কিনুন</button>` : `<a class="btn" href="/api/download?free=${p.slug}">ফ্রি ডাউনলোড</a>`}
-<p class="msg" role="status"></p>${paras(p.description)}</div></article>`,
+${p.price > 0 ? `<button class="btn wide" data-buy="${p.slug}">এখনই কিনুন</button>` : `<a class="btn wide" href="/api/download?free=${p.slug}">ফ্রি ডাউনলোড</a>`}
+<p class="msg" role="status"></p>
+<ul class="safe"><li>ডিজিটাল পণ্য, কুরিয়ার নেই</li><li>পেমেন্ট যাচাই হলে ডাউনলোড</li><li>অর্ডার আইডি দিয়ে পরে আবার নামানো যায়</li></ul>
+<h3>বিস্তারিত</h3>${paras(p.description)}</div></article>
+${live.some((x) => x.slug !== p.slug && x.category === p.category) ? `<h2>আরও দেখুন</h2><div class="grid">${live.filter((x) => x.slug !== p.slug && x.category === p.category).slice(0, 4).map(card).join('')}</div>` : ''}`,
     { image, ld: { '@context': 'https://schema.org', '@type': 'Product', name: p.title, description: p.summary, image: SITE + image,
       offers: { '@type': 'Offer', price: Number(p.price), priceCurrency: 'BDT', availability: 'https://schema.org/InStock', url: `${SITE}/p/${p.slug}/` } } });
 }
@@ -95,6 +117,8 @@ ${s.email ? `<p>ইমেইল: <a href="mailto:${e(s.email)}">${e(s.email)}</a
 ${!s.whatsapp && !s.support && !s.email ? '<p>শীঘ্রই যোগাযোগের তথ্য যুক্ত হবে।</p>' : ''}</section>`);
 
 page('terms/', `শর্তাবলি | ${s.name}`, 'কেনাকাটার শর্তাবলি', `<section class="box"><h1>শর্তাবলি</h1>${paras(s.terms)}</section>`);
+
+writeFileSync('dist/site.webmanifest', JSON.stringify({ name: s.name, short_name: s.name, start_url: '/', display: 'standalone', background_color: '#05080c', theme_color: '#05080c', icons: [{ src: '/assets/logo.png', sizes: '512x512', type: 'image/png' }] }));
 
 const urls = ['', 'contact/', 'terms/', ...live.map((p) => `p/${p.slug}/`)];
 writeFileSync('dist/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${e(SITE + '/' + u)}</loc></url>`).join('')}</urlset>`);
