@@ -129,10 +129,18 @@ async function admin(req, env, url) {
       row.count++;
       row.total += o.amount;
     }
+    // Sales per Dhaka day for the last week.
+    const dayOf = (sec) => new Date(sec * 1000 + 6 * 3600e3).toISOString().slice(0, 10);
+    const days = Array.from({ length: 7 }, (_, i) => ({ date: dayOf(Date.now() / 1000 - (6 - i) * 86400), count: 0, total: 0 }));
+    for (const o of paid) {
+      const day = days.find((d) => d.date === dayOf(o.paidAt));
+      if (day) { day.count++; day.total += o.amount; }
+    }
     return json({
+      days,
       count: paid.length, total: paid.reduce((n, o) => n + o.amount, 0),
       products: Object.values(products).sort((a, b) => b.count - a.count),
-      recent: paid.slice(0, 20).map((o) => ({ id: o.id, title: o.title, amount: o.amount, email: o.email, phone: o.phone, coupon: o.coupon, paidAt: o.paidAt })),
+      recent: paid.slice(0, 200).map((o) => ({ id: o.id, title: o.title, amount: o.amount, email: o.email, phone: o.phone, coupon: o.coupon, paidAt: o.paidAt })),
     });
   }
 

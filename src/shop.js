@@ -1,20 +1,74 @@
 const $ = (s) => document.querySelector(s);
 
-// Search and category filter
+// Search, category filter and sorting on the home page
 let cat = '';
+const grid = $('#all');
+const boxes = document.querySelectorAll('.search input');
 function filter() {
-  const q = ($('#q')?.value || '').trim().toLowerCase();
-  document.querySelectorAll('.card').forEach((c) => {
+  if (!grid) return;
+  const q = (boxes[0]?.value || '').trim().toLowerCase();
+  let shown = 0;
+  grid.querySelectorAll('.card').forEach((c) => {
     c.hidden = (cat && c.dataset.cat !== cat) || !c.dataset.text.includes(q);
+    if (!c.hidden) shown++;
+  });
+  document.querySelectorAll('.promo').forEach((x) => { x.hidden = !!(q || cat); });
+  $('#none').hidden = shown > 0;
+  $('#list-title').textContent = q ? 'খোঁজার ফলাফল' : cat || 'সব পণ্য';
+}
+function pick(value) {
+  cat = value;
+  document.querySelectorAll('.chips button').forEach((b) => b.classList.toggle('on', b.dataset.c === value));
+  filter();
+}
+document.querySelectorAll('.chips button').forEach((b) => b.addEventListener('click', () => pick(b.dataset.c)));
+boxes.forEach((box) => box.addEventListener('input', filter));
+if (grid) {
+  const params = new URLSearchParams(location.search);
+  boxes.forEach((box) => { box.value = params.get('q') || ''; box.form.addEventListener('submit', (ev) => { ev.preventDefault(); filter(); box.blur(); }); });
+  pick(params.get('c') || '');
+  const original = [...grid.children];
+  $('#sort').addEventListener('change', (ev) => {
+    const by = ev.target.value;
+    grid.append(...(by ? [...original].sort((a, b) => (by === 'low' ? 1 : -1) * (a.dataset.price - b.dataset.price)) : original));
   });
 }
-$('#q')?.addEventListener('input', filter);
-document.querySelectorAll('.chips button').forEach((b) => b.addEventListener('click', () => {
-  document.querySelector('.chips .on').classList.remove('on');
-  b.classList.add('on');
-  cat = b.dataset.c;
-  filter();
+
+// Banner slider
+const slides = $('.slides');
+if (slides) {
+  const dots = $('.dots');
+  const count = slides.children.length;
+  const at = () => Math.round(slides.scrollLeft / slides.clientWidth);
+  const go = (i) => slides.scrollTo({ left: i * slides.clientWidth, behavior: 'smooth' });
+  for (let i = 0; i < count; i++) {
+    const d = document.createElement('button');
+    d.setAttribute('aria-label', 'ব্যানার ' + (i + 1));
+    d.onclick = () => go(i);
+    dots.append(d);
+  }
+  const mark = () => [...dots.children].forEach((d, i) => d.classList.toggle('on', i === at()));
+  slides.addEventListener('scroll', mark, { passive: true });
+  mark();
+  let held = false;
+  slides.addEventListener('pointerdown', () => { held = true; });
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(() => { if (!held && !document.hidden && slides.clientWidth) go((at() + 1) % count); }, 5000);
+}
+
+// Product gallery and sharing
+document.querySelectorAll('.gallery .thumbs a').forEach((a) => a.addEventListener('click', (ev) => {
+  ev.preventDefault();
+  $('.gallery .thumbs .on').classList.remove('on');
+  a.classList.add('on');
+  $('#main').href = a.href;
+  $('#main img').src = a.href;
 }));
+$('#share')?.addEventListener('click', async () => {
+  const data = { title: document.title, url: location.href };
+  if (navigator.share) return navigator.share(data).catch(() => {});
+  await navigator.clipboard.writeText(data.url).catch(() => {});
+  $('#share span').textContent = 'লিংক কপি হয়েছে';
+});
 
 // Buy
 const save = (id) => { try { localStorage.setItem('cb_order', id); } catch {} };
@@ -38,7 +92,7 @@ $('#apply')?.addEventListener('click', async () => {
   const res = await fetch('__API__/api/coupon', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug: $('#apply').dataset.slug, coupon: $('#coupon').value }) }).catch(() => null);
   const data = res ? await res.json() : {};
   msg.textContent = res?.ok ? 'কুপন প্রয়োগ হয়েছে। এখন দাম ৳' + data.price : ERR[data.error] || 'কুপন যাচাই করা যায়নি।';
-  if (res?.ok) $('.price b').textContent = '৳' + data.price;
+  if (res?.ok) document.querySelectorAll('[data-now]').forEach((x) => { x.textContent = '৳' + data.price; });
 });
 
 // Buy
@@ -163,7 +217,3 @@ async function invoice() {
 }
 if ($('#invoice')) invoice();
 
-// Category tiles select the matching filter
-document.querySelectorAll('[data-go]').forEach((a) => a.addEventListener('click', () => {
-  [...document.querySelectorAll('.chips button')].find((b) => b.dataset.c === a.dataset.go)?.click();
-}));
