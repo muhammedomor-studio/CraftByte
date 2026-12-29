@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
+      url: ${{ steps.pages.outputs.page_url || steps.pages_retry.outputs.page_url }}
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -97,5 +97,14 @@ jobs:
         with:
           path: dist
 
+      # GitHub sometimes does not list the upload right away, so try a second time.
       - id: pages
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - if: steps.pages.outcome == 'failure'
+        run: sleep 45
+
+      - id: pages_retry
+        if: steps.pages.outcome == 'failure'
         uses: actions/deploy-pages@v4
