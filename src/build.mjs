@@ -1,5 +1,6 @@
 // Builds the static shop into dist/ and the server price list into src/catalog.js
 import { terms, privacy, refund, UPDATED } from './policies.mjs';
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync } from 'node:fs';
 
 const read = (f) => JSON.parse(readFileSync(f, 'utf8'));
@@ -33,6 +34,10 @@ const emoji = (c) => EMOJI[c] || '📦';
 const off = (p) => (p.price > 0 && p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0);
 const catUrl = (c) => `/?c=${encodeURIComponent(c)}`;
 
+// A changed file gets a new address, so browsers never mix old styles with new pages.
+const ver = (f) => createHash('sha1').update(readFileSync(f)).digest('hex').slice(0, 8);
+const V = { css: ver('src/style.css'), shop: ver('src/shop.js') + API.length, auth: ver('src/auth.js') };
+
 function page(path, title, desc, body, { image = '/assets/og.jpg', ld, noindex } = {}) {
   const url = SITE + '/' + path;
   const html = `<!doctype html>
@@ -46,7 +51,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/assets/favicon.png"><link rel="apple-touch-icon" href="/assets/icon-180.png">
 <link rel="manifest" href="/site.webmanifest">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=${V.css}">
 ${ld ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>` : ''}
 </head><body>
 ${s.notice ? `<div class="notice">${e(s.notice)}</div>` : ''}
@@ -63,8 +68,8 @@ ${s.notice ? `<div class="notice">${e(s.notice)}</div>` : ''}
 </div><div class="copy">© ${new Date().getFullYear()} ${e(s.name)} · বিকাশ ও নগদে পেমেন্ট</div></footer>
 ${s.whatsapp ? `<a class="wa" href="https://wa.me/${wa(s.whatsapp)}" rel="noopener" aria-label="WhatsApp-এ মেসেজ দিন">${WA_ICON}</a>` : ''}
 <nav class="tabs"><a href="/">${icon('M3 11l9-8 9 8M5 10v10h14V10')}হোম</a><a href="/#products">${icon('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z')}পণ্য</a><a href="/account/">${icon('M6 8h12l1 12H5zM9 8a3 3 0 016 0')}কেনাকাটা</a><a href="/contact/">${icon('M4 5h16v11H9l-5 4z')}যোগাযোগ</a></nav>
-<script type="module" src="/auth.js"></script>
-<script src="/shop.js" defer></script>
+<script type="module" src="/auth.js?v=${V.auth}"></script>
+<script src="/shop.js?v=${V.shop}" defer></script>
 </body></html>`;
   mkdirSync('dist/' + path, { recursive: true });
   writeFileSync('dist/' + path + 'index.html', rebase(html));
