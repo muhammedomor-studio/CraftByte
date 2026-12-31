@@ -24,7 +24,7 @@ export async function verifyUser(env, auth) {
     if (!jwk) return null;
     const key = await crypto.subtle.importKey('jwk', jwk, RSA, false, ['verify']);
     const ok = await crypto.subtle.verify(RSA, key, unb64u(s), enc.encode(h + '.' + p));
-    return ok ? { uid: claims.sub, email: claims.email || '' } : null;
+    return ok ? { uid: claims.sub, email: claims.email || '', name: claims.name || '' } : null;
   } catch {
     return null;
   }

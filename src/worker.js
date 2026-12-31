@@ -26,6 +26,47 @@ async function settle(env, order, uid = '') {
     uid: old?.uid || meta.uid || uid, email: meta.email || old?.email || '', name: meta.name || '', phone: meta.phone || '', coupon: meta.coupon || '',
   };
   await db.settle(env, order.id, data, old, already ? '' : code(meta.coupon));
+  await refresh(env);
+}
+
+// Public numbers are cached; drop the cache whenever an order or review changes.
+const refresh = (env) => db.remove(env, 'cb_public', 'summary').catch((err) => console.log('refresh', err.message));
+const SHOW_FROM = 5; // smaller buyer counts are not published
+
+async function summary(env) {
+  const cache = await db.get(env, 'cb_public', 'summary');
+  if (cache && Date.now() / 1000 - cache.at < 600) return JSON.parse(cache.json);
+  const rows = {};
+  const row = (slug) => (rows[slug] ||= { paid: new Set(), free: new Set(), stars: 0, n: 0 });
+  for (const o of await db.find(env, 'cb_orders', 'status', 'paid')) row(o.slug)[o.amount > 0 ? 'paid' : 'free'].add(o.uid || o.id);
+  for (const r of await db.find(env, 'cb_reviews')) if (!r.hidden) { row(r.slug).stars += r.stars; row(r.slug).n++; }
+  const shown = (set) => (set.size >= SHOW_FROM ? set.size : 0);
+  const out = Object.fromEntries(Object.entries(rows).map(([slug, x]) => [slug, { sold: shown(x.paid), free: shown(x.free), n: x.n, avg: x.n ? Math.round((x.stars / x.n) * 10) / 10 : 0 }]));
+  await db.set(env, 'cb_public', 'summary', { at: Math.floor(Date.now() / 1000), json: JSON.stringify(out) });
+  return out;
+}
+
+// An order can only be seen and downloaded by the account that owns it.
+async function owned(env, user, id) {
+  const denied = { error: 'other_account', status: 403 };
+  if (/^free_[a-z0-9-]+_[A-Za-z0-9]+$/.test(id)) {
+    const o = await db.get(env, 'cb_orders', id);
+    if (!o || o.uid !== user.uid) return denied;
+    return { slug: o.slug, status: 'paid', amount: 0, method: '', trx: '', paidAt: o.paidAt, name: o.name, phone: o.phone };
+  }
+  const order = await findOrder(env, id);
+  if (!order) return { error: 'not_found', status: 404 };
+  const owner = order.metadata?.uid || (await db.get(env, 'cb_orders', id))?.uid || '';
+  if (!owner) return { error: 'claim_first', status: 403 };
+  if (owner !== user.uid) return denied;
+  if (order.status === 'paid') await settle(env, order).catch((err) => console.log('settle', err.message));
+  return { slug: order.metadata?.product, status: order.status, amount: order.amount_bdt, method: order.method, trx: order.trx_id, paidAt: order.paid_at, name: order.metadata?.name, phone: order.metadata?.phone };
+}
+
+async function sign(env, text) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode('download:' + env.FILES_TOKEN), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 const get = (slug) => (Object.hasOwn(CATALOG, slug) ? CATALOG[slug] : null);
@@ -122,11 +163,12 @@ async function admin(req, env, url) {
   if (!(await isAdmin(env, req.headers.get('Authorization') || ''))) return json({ error: 'forbidden' }, 403);
 
   if (url.pathname === '/api/admin/stats') {
-    const paid = (await db.find(env, 'cb_orders', 'status', 'paid')).sort((a, b) => b.paidAt - a.paidAt);
+    const all = (await db.find(env, 'cb_orders', 'status', 'paid')).sort((a, b) => b.paidAt - a.paidAt);
+    const paid = all.filter((o) => o.amount > 0);
     const products = {};
-    for (const o of paid) {
-      const row = (products[o.slug] ||= { slug: o.slug, title: o.title, count: 0, total: 0 });
-      row.count++;
+    for (const o of all) {
+      const row = (products[o.slug] ||= { slug: o.slug, title: o.title, count: 0, free: 0, total: 0 });
+      if (o.amount > 0) row.count++; else row.free++;
       row.total += o.amount;
     }
     // Sales per Dhaka day for the last week.
@@ -140,8 +182,25 @@ async function admin(req, env, url) {
       days,
       count: paid.length, total: paid.reduce((n, o) => n + o.amount, 0),
       products: Object.values(products).sort((a, b) => b.count - a.count),
-      recent: paid.slice(0, 200).map((o) => ({ id: o.id, title: o.title, amount: o.amount, email: o.email, phone: o.phone, coupon: o.coupon, paidAt: o.paidAt })),
+      free: all.length - paid.length,
+      recent: all.slice(0, 200).map((o) => ({ id: o.id, title: o.title, amount: o.amount, email: o.email, phone: o.phone, coupon: o.coupon, paidAt: o.paidAt })),
     });
+  }
+
+  if (url.pathname === '/api/admin/reviews') {
+    if (req.method === 'GET') {
+      const list = (await db.find(env, 'cb_reviews')).sort((a, b) => b.at - a.at);
+      return json({ reviews: list.map((r) => ({ id: r.id, title: get(r.slug)?.title || r.slug, name: r.name, email: r.email, stars: r.stars, text: r.text, at: r.at, hidden: !!r.hidden })) });
+    }
+    if (req.method === 'POST') {
+      const b = (await req.json().catch(() => null)) || {};
+      const old = /^[a-z0-9-]+__[A-Za-z0-9]+$/.test(b.id) ? await db.get(env, 'cb_reviews', b.id) : null;
+      if (!old) return json({ error: 'not_found' }, 404);
+      const { id, updateTime, ...data } = old;
+      await db.set(env, 'cb_reviews', b.id, { ...data, hidden: !!b.hidden });
+      await refresh(env);
+      return json({ ok: true });
+    }
   }
 
   if (url.pathname === '/api/admin/coupons') {
@@ -224,6 +283,8 @@ async function handle(req, env) {
       const order = await findOrder(env, String(id || ''));
       if (order?.status !== 'paid') return json({ error: 'not_paid' }, 400);
       if (order.metadata?.uid && order.metadata.uid !== user.uid) return json({ error: 'other_account' }, 403);
+      const linked = (await db.get(env, 'cb_orders', order.id))?.uid;
+      if (linked && linked !== user.uid) return json({ error: 'other_account' }, 403);
       await settle(env, order, user.uid);
       return json({ ok: true });
     }
@@ -231,27 +292,75 @@ async function handle(req, env) {
     if (url.pathname.startsWith('/api/admin/')) return admin(req, env, url);
 
     if (url.pathname === '/api/order' && req.method === 'GET') {
-      const order = await findOrder(env, url.searchParams.get('id') || '');
-      if (!order) return json({ error: 'not_found' }, 404);
-      const slug = order.metadata?.product;
-      const info = { status: order.status, title: get(slug)?.title || slug };
-      if (order.status === 'paid') await settle(env, order).catch((err) => console.log('settle', err.message));
-      if (order.status !== 'paid') return json(info);
-      // Invoice details, only for paid orders.
-      return json({ ...info, amount: order.amount_bdt, method: order.method, trx: order.trx_id, paidAt: order.paid_at, name: order.metadata?.name, phone: order.metadata?.phone });
+      const user = await verifyUser(env, req.headers.get('Authorization') || '');
+      if (!user) return json({ error: 'login_required' }, 401);
+      const o = await owned(env, user, url.searchParams.get('id') || '');
+      if (o.error) return json({ error: o.error }, o.status);
+      const title = get(o.slug)?.title || o.slug;
+      if (o.status !== 'paid') return json({ status: o.status, title, slug: o.slug });
+      return json({ ...o, title });
     }
 
-    if (url.pathname === '/api/download' && req.method === 'GET') {
-      const free = url.searchParams.get('free');
-      if (free !== null) {
-        const p = get(free);
-        if (!p || !p.active || p.price !== 0) return json({ error: 'not_free' }, 403);
-        return sendFile(env, p);
+    // Free products also need an account, so there is a record and an invoice.
+    if (url.pathname === '/api/get-free' && req.method === 'POST') {
+      const user = await verifyUser(env, req.headers.get('Authorization') || '');
+      if (!user) return json({ error: 'login_required' }, 401);
+      const { slug, name, phone, agree } = (await req.json().catch(() => null)) || {};
+      const p = get(slug);
+      if (!p || !p.active || p.price !== 0 || !p.file) return json({ error: 'unavailable' }, 400);
+      if (agree !== true) return json({ error: 'agreement_required' }, 400);
+      const id = `free_${slug}_${user.uid}`;
+      if (!(await db.get(env, 'cb_orders', id))) {
+        const now = Math.floor(Date.now() / 1000);
+        await db.settle(env, id, { status: 'paid', slug, title: p.title, amount: 0, method: '', trx: '', paidAt: now, createdAt: now, uid: user.uid, email: user.email, name: String(name || user.name).trim().slice(0, 60), phone: String(phone || '').trim().slice(0, 20), coupon: '' }, null, '');
+        await refresh(env);
       }
-      const order = await findOrder(env, url.searchParams.get('id') || '');
-      if (!order || order.status !== 'paid') return json({ error: 'not_paid' }, 403);
-      const p = get(order.metadata?.product);
+      return json({ id });
+    }
+
+    // A download address that works for a few minutes, given only to the owner.
+    if (url.pathname === '/api/link' && req.method === 'POST') {
+      const user = await verifyUser(env, req.headers.get('Authorization') || '');
+      if (!user) return json({ error: 'login_required' }, 401);
+      const { id } = (await req.json().catch(() => null)) || {};
+      const o = await owned(env, user, String(id || ''));
+      if (o.error) return json({ error: o.error }, o.status);
+      if (o.status !== 'paid') return json({ error: 'not_paid' }, 403);
+      if (!get(o.slug)?.file) return json({ error: 'product_removed' }, 404);
+      const exp = Math.floor(Date.now() / 1000) + 300;
+      return json({ url: `${url.origin}/api/file?p=${o.slug}&exp=${exp}&sig=${await sign(env, o.slug + '\n' + exp)}` });
+    }
+
+    if (url.pathname === '/api/file' && req.method === 'GET') {
+      const slug = url.searchParams.get('p') || '';
+      const exp = Number(url.searchParams.get('exp'));
+      if (!(exp > Date.now() / 1000) || url.searchParams.get('sig') !== (await sign(env, slug + '\n' + exp))) return json({ error: 'link_expired' }, 403);
+      const p = get(slug);
       return p ? sendFile(env, p) : json({ error: 'product_removed' }, 404);
+    }
+
+    if (url.pathname === '/api/summary' && req.method === 'GET') return json(await summary(env));
+
+    if (url.pathname === '/api/reviews' && req.method === 'GET') {
+      const slug = url.searchParams.get('slug') || '';
+      if (!get(slug)) return json({ reviews: [] });
+      const list = (await db.find(env, 'cb_reviews', 'slug', slug)).filter((r) => !r.hidden).sort((a, b) => b.at - a.at).slice(0, 50);
+      return json({ reviews: list.map((r) => ({ name: r.name, stars: r.stars, text: r.text, at: r.at })) });
+    }
+
+    // One review per account and product, only for people who have the product.
+    if (url.pathname === '/api/review' && req.method === 'POST') {
+      const user = await verifyUser(env, req.headers.get('Authorization') || '');
+      if (!user) return json({ error: 'login_required' }, 401);
+      const { slug, stars, text } = (await req.json().catch(() => null)) || {};
+      if (!get(slug) || !Number.isInteger(stars) || stars < 1 || stars > 5) return json({ error: 'bad_input' }, 400);
+      const mine = await db.find(env, 'cb_orders', 'uid', user.uid);
+      if (!mine.some((o) => o.slug === slug && o.status === 'paid')) return json({ error: 'not_owner' }, 403);
+      const id = `${slug}__${user.uid}`;
+      const old = await db.get(env, 'cb_reviews', id);
+      await db.set(env, 'cb_reviews', id, { slug, uid: user.uid, email: user.email, name: user.name.trim().split(/\s+/)[0].slice(0, 30) || 'ক্রেতা', stars, text: String(text || '').trim().slice(0, 500), at: Math.floor(Date.now() / 1000), hidden: !!old?.hidden });
+      await refresh(env);
+      return json({ ok: true });
     }
 
     // Signed notification from BNPay. Downloads check the order directly, so just log it.

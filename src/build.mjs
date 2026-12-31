@@ -78,9 +78,9 @@ ${s.whatsapp ? `<a class="wa" href="https://wa.me/${wa(s.whatsapp)}" rel="noopen
 const soon = (p) => !p.file; // no file yet, so it cannot be bought
 const card = (p) => `<a class="card" href="/p/${p.slug}/" data-cat="${e(p.category)}" data-price="${Number(p.price) || 0}" data-text="${e((p.title + ' ' + p.summary + ' ' + p.category).toLowerCase())}">
 <figure>${p.demo ? '<span class="tag demo">ডেমো</span>' : p.price === 0 ? '<span class="tag">ফ্রি</span>' : off(p) ? `<span class="tag">-${off(p)}%</span>` : ''}<img src="/${e(p.image || 'assets/logo.png')}" alt="${e(p.title)}" loading="lazy"></figure>
-<div><small>${e(p.category)}</small><h3>${e(p.title)}</h3>
+<div><small>${e(p.category)}</small><h3>${e(p.title)}</h3><span class="meta" data-meta="${p.slug}"></span>
 <p class="pr"><strong>${money(p.price)}</strong>${p.oldPrice > p.price ? `<s>৳${Number(p.oldPrice)}</s>` : ''}</p>
-<span class="buy">${soon(p) ? 'বিস্তারিত' : p.price > 0 ? 'এখনই কিনুন' : 'ডাউনলোড'}</span></div></a>`;
+<span class="buy">${soon(p) ? 'বিস্তারিত' : p.price > 0 ? 'এখনই কিনুন' : 'ফ্রি নিন'}</span></div></a>`;
 const row = (title, list, more = '/#products') => `<section class="promo panel"><div class="head"><h2>${title}</h2><a href="${more}">সব দেখুন ›</a></div><div class="scroller">${list.slice(0, 12).map(card).join('')}</div></section>`;
 
 rmSync('dist', { recursive: true, force: true });
@@ -134,16 +134,21 @@ for (const p of live) {
 <article class="product panel">
 <div class="gallery"><a class="main" id="main" href="/${e(pics[0])}" target="_blank"><img src="/${e(pics[0])}" alt="${e(p.title)}"></a>
 ${pics.length > 1 ? `<div class="thumbs">${pics.map((x, i) => `<a href="/${e(x)}"${i ? '' : ' class="on"'}><img src="/${e(x)}" alt="${e(p.title)} ছবি ${i + 1}" loading="lazy"></a>`).join('')}</div>` : ''}</div>
-<div class="info"><small>${e(p.category)}</small><h1>${e(p.title)}</h1><p class="lead">${e(p.summary)}</p>
+<div class="info"><small>${e(p.category)}</small><h1>${e(p.title)}</h1><p class="lead">${e(p.summary)}</p><p class="meta" data-meta="${p.slug}"></p>
 <p class="price"><strong data-now>${money(p.price)}</strong>${p.oldPrice > p.price ? `<s>৳${Number(p.oldPrice)}</s>` : ''}${off(p) ? `<span class="save">${off(p)}% ছাড়</span>` : ''}</p>
 <button type="button" class="share" id="share">${icon('M15 6a3 3 0 106 0 3 3 0 10-6 0M3 12a3 3 0 106 0 3 3 0 10-6 0M15 18a3 3 0 106 0 3 3 0 10-6 0M8.6 10.6l6.8-3.4M8.6 13.4l6.8 3.4')}<span>শেয়ার</span></button>
-<div id="buy">${soon(p) ? '<button class="btn wide" disabled>শীঘ্রই আসছে</button>' : p.price > 0 ? `<div class="coupon"><input id="coupon" placeholder="কুপন কোড থাকলে দিন" maxlength="24"><button type="button" class="btn ghost" id="apply" data-slug="${p.slug}">প্রয়োগ</button></div>
+<div class="owned" id="owned" data-slug="${p.slug}" hidden></div>
+<div id="buy">${soon(p) ? '<button class="btn wide" disabled>শীঘ্রই আসছে</button>' : `${p.price > 0 ? `<div class="coupon"><input id="coupon" placeholder="কুপন কোড থাকলে দিন" maxlength="24"><button type="button" class="btn ghost" id="apply" data-slug="${p.slug}">প্রয়োগ</button></div>` : ''}
 <div class="buyer"><input id="bname" placeholder="আপনার নাম (ইনভয়েসে থাকবে)" maxlength="60" autocomplete="name"><input id="bphone" placeholder="মোবাইল নম্বর (ঐচ্ছিক)" inputmode="tel" maxlength="20" autocomplete="tel"></div>
-<label class="agree"><input type="checkbox" id="agree" autocomplete="off"><span>আমি <a href="/terms/" target="_blank">শর্তাবলি</a>, <a href="/privacy/" target="_blank">প্রাইভেসি পলিসি</a> ও <a href="/refund/" target="_blank">রিফান্ড পলিসি</a> পড়েছি ও মেনে নিচ্ছি। ডিজিটাল পণ্যে সাধারণত রিফান্ড নেই।</span></label>
-<button class="btn wide" data-buy="${p.slug}">এখনই কিনুন</button>` : `<a class="btn wide" href="/api/download?free=${p.slug}">ফ্রি ডাউনলোড</a>`}
+<label class="agree"><input type="checkbox" id="agree" autocomplete="off"><span>আমি <a href="/terms/" target="_blank">শর্তাবলি</a>, <a href="/privacy/" target="_blank">প্রাইভেসি পলিসি</a> ও <a href="/refund/" target="_blank">রিফান্ড পলিসি</a> পড়েছি ও মেনে নিচ্ছি।${p.price > 0 ? ' ডিজিটাল পণ্যে সাধারণত রিফান্ড নেই।' : ''}</span></label>
+${p.price > 0 ? `<button class="btn wide" data-buy="${p.slug}">এখনই কিনুন</button>` : `<button class="btn wide" data-free="${p.slug}">ফ্রি নিন</button>`}`}
 <p class="msg" role="status"></p></div>
-<ul class="safe"><li>ডিজিটাল পণ্য, কুরিয়ার নেই</li><li>পেমেন্ট যাচাই হলে ডাউনলোড</li><li>Google অ্যাকাউন্টে কেনা জিনিস সংরক্ষিত থাকে</li></ul></div></article>
+<ul class="safe"><li>ডিজিটাল পণ্য, কুরিয়ার নেই</li><li>শুধু আপনার অ্যাকাউন্টে ডাউনলোড ও ইনভয়েস</li><li>Google অ্যাকাউন্টে কেনা জিনিস সংরক্ষিত থাকে</li></ul></div></article>
 <section class="panel desc"><div class="head"><h2>বিস্তারিত বিবরণ</h2></div>${paras(p.description) || `<p>${e(p.summary)}</p>`}</section>
+<section class="panel" id="reviews" data-slug="${p.slug}"><div class="head"><h2>রিভিউ</h2></div>
+<form id="review" hidden><select name="stars" aria-label="রেটিং"><option value="5">★★★★★ খুব ভালো</option><option value="4">★★★★ ভালো</option><option value="3">★★★ মোটামুটি</option><option value="2">★★ দুর্বল</option><option value="1">★ খারাপ</option></select>
+<textarea name="text" rows="3" maxlength="500" placeholder="আপনার মতামত লিখুন (ঐচ্ছিক)"></textarea><button class="btn">রিভিউ দিন</button><small>আপনার নামের প্রথম অংশ রিভিউর সাথে দেখা যাবে। আবার দিলে আগেরটি বদলে যাবে।</small></form>
+<p class="msg" id="rmsg" role="status"></p><div id="rlist"></div><p class="hint">পণ্যটি যাঁরা নিয়েছেন, শুধু তাঁরাই রিভিউ দিতে পারেন।</p></section>
 ${related.length ? row('আরও দেখুন', related) : ''}
 <div class="buybar"><p><strong data-now>${money(p.price)}</strong><span>${e(p.title)}</span></p><a class="btn" href="#buy">${soon(p) ? 'দেখুন' : p.price > 0 ? 'কিনুন' : 'ডাউনলোড'}</a></div>`,
     { image, noindex: !!p.demo, ld: { '@context': 'https://schema.org', '@type': 'Product', name: p.title, description: p.summary, image: SITE + image,
@@ -151,8 +156,8 @@ ${related.length ? row('আরও দেখুন', related) : ''}
 }
 
 page('order/', `আমার অর্ডার | ${s.name}`, 'অর্ডারের অবস্থা ও ডাউনলোড', `
-<section class="box"><h1>আমার অর্ডার</h1><p>অর্ডার আইডি দিয়ে পেমেন্ট যাচাই ও ডাউনলোড করুন।</p>
-<form id="find"><input id="oid" placeholder="ord_…" required><button class="btn">যাচাই করুন</button></form>
+<section class="box"><h1>আমার অর্ডার</h1><p>যে Google অ্যাকাউন্টে কিনেছেন, সেটিতে লগইন করে অর্ডার আইডি দিন।</p>
+<form id="find"><input id="oid" placeholder="ord_… বা free_…" required><button class="btn">যাচাই করুন</button></form>
 <div id="result" role="status"></div></section>`, { noindex: true });
 
 page('invoice/', `ইনভয়েস | ${s.name}`, 'অর্ডারের ইনভয়েস', `

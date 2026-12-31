@@ -61,6 +61,7 @@ progress{width:100%;margin-top:8px}.savebar{position:sticky;bottom:0;background:
 <button type="button" data-view="dash" class="on"><i>📊</i>ড্যাশবোর্ড</button>
 <button type="button" data-view="products"><i>📦</i>পণ্য</button>
 <button type="button" data-view="orders"><i>🧾</i>অর্ডার</button>
+<button type="button" data-view="reviews-view"><i>⭐</i>রিভিউ</button>
 <button type="button" data-view="coupons-view"><i>🏷️</i>কুপন</button>
 <button type="button" data-view="settings-view"><i>⚙️</i>সেটিংস</button>
 <a class="end" href="/" target="_blank"><i>🛒</i>শপ দেখুন</a>
@@ -112,6 +113,11 @@ progress{width:100%;margin-top:8px}.savebar{position:sticky;bottom:0;background:
 <section data-page="orders" hidden>
 <div class="title"><h1>অর্ডার</h1></div>
 <div class="panel"><input id="osearch" type="search" placeholder="ইমেইল, মোবাইল, পণ্য বা অর্ডার আইডি…"><div id="recent"></div></div>
+</section>
+
+<section data-page="reviews-view" hidden>
+<div class="title"><h1>রিভিউ</h1></div>
+<div class="panel"><p>গালি, স্প্যাম বা ব্যক্তিগত তথ্য থাকলে লুকান। লুকানো রিভিউ শপে দেখাবে না।</p><div id="reviews"></div></div>
 </section>
 
 <section data-page="coupons-view" hidden>
@@ -387,7 +393,7 @@ function count() {
   const today = sales?.days?.at(-1);
   $('#totals').replaceChildren(
     stat('মোট আয়', sales ? '৳' + sales.total : '…'), stat('মোট বিক্রি', sales ? sales.count : '…'),
-    stat('আজকের আয়', today ? '৳' + today.total : '…'), stat('চালু পণ্য', `${products.filter((p) => p.active).length}/${products.length}`),
+    stat('আজকের আয়', today ? '৳' + today.total : '…'), stat('ফ্রি নিয়েছেন', sales ? sales.free || 0 : '…'), stat('চালু পণ্য', `${products.filter((p) => p.active).length}/${products.length}`),
   );
 }
 
@@ -418,10 +424,28 @@ async function loadSales() {
       col.append(el('em', '৳' + d.total), bar, el('span', new Date(d.date + 'T12:00:00+06:00').toLocaleDateString('bn-BD', { weekday: 'short' })));
       return col;
     }));
-    $('#bysale').replaceChildren(...(sales.products.length ? sales.products.slice(0, 10).map((p) => line(`${p.title} · ${p.count} বার`, '৳' + p.total)) : [el('p', 'এখনো কোনো বিক্রি রেকর্ড হয়নি।')]));
+    $('#bysale').replaceChildren(...(sales.products.length ? sales.products.slice(0, 10).map((p) => line(`${p.title} · বিক্রি ${p.count}${p.free ? ' · ফ্রি ' + p.free : ''}`, '৳' + p.total)) : [el('p', 'এখনো কোনো বিক্রি রেকর্ড হয়নি।')]));
     orders();
   } catch (err) {
     $('#bysale').textContent = 'রিপোর্ট আনা যায়নি: ' + err.message;
+  }
+}
+
+async function loadReviews() {
+  try {
+    const { reviews } = await api('reviews');
+    $('#reviews').replaceChildren(...(reviews.length ? reviews.map((r) => {
+      const info = el('span', undefined, 'grow');
+      info.append(el('strong', `${'★'.repeat(r.stars)} ${r.title}`), el('small', `${r.name} · ${r.email} · ${new Date(r.at * 1000).toLocaleDateString('bn-BD')}${r.hidden ? ' · লুকানো' : ''}`), el('span', r.text));
+      const b = el('button', r.hidden ? 'দেখান' : 'লুকান', 'btn small ghost');
+      b.type = 'button';
+      b.onclick = () => api('reviews', { method: 'POST', body: JSON.stringify({ id: r.id, hidden: !r.hidden }) }).then(loadReviews, (e) => say('হয়নি: ' + e.message));
+      const row = el('div', undefined, 'row');
+      row.append(info, b);
+      return row;
+    }) : [el('p', 'এখনো কোনো রিভিউ নেই।')]));
+  } catch (err) {
+    $('#reviews').textContent = 'রিভিউ আনা যায়নি: ' + err.message;
   }
 }
 
@@ -462,7 +486,7 @@ $('#deldemo').onclick = (ev) => confirm('সব ডেমো পণ্য মু
   products = await updateJson('data/products.json', (all) => all.filter((x) => !x.demo), 'Delete demo products');
   render();
 });
-$('#refresh').onclick = () => { loadSales(); loadCoupons(); };
+$('#refresh').onclick = () => { loadSales(); loadCoupons(); loadReviews(); };
 $('#logout2').onclick = (ev) => { ev.preventDefault(); $('#logout').click(); };
 $('#logout').onclick = () => { sessionStorage.removeItem('cb_token'); location.reload(); };
 
@@ -481,6 +505,7 @@ async function start() {
     say('');
     loadSales();
     loadCoupons();
+    loadReviews();
   } catch (err) {
     token = '';
     sessionStorage.removeItem('cb_token');
