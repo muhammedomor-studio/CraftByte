@@ -1,5 +1,22 @@
 [
   {
+    "slug": "deep-focus-app",
+    "title": "DeepFocus",
+    "category": "অ্যাপ",
+    "price": 250,
+    "oldPrice": 0,
+    "summary": "এ",
+    "description": "",
+    "image": "",
+    "shots": [],
+    "file": "release:988877763:1798883638976-og-image.png",
+    "active": true,
+    "featured": true,
+    "licenseProduct": "craftbyte-deep-focus-app",
+    "licenseDevices": 3,
+    "licenseDays": 0
+  },
+  {
     "slug": "ai-project-book",
     "title": "ফোন থেকেই AI দিয়ে প্রজেক্ট বানান",
     "category": "ই-বুক",
