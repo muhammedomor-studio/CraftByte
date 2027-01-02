@@ -183,7 +183,7 @@ object License {
     private const val ORDINO = "__ORDINO__"
     private const val APP = "__APP__"
 
-    fun activate(context: Context, key: String, done: (Boolean, String) -> Unit) = run(context, key.trim(), done)
+    fun activate(context: Context, key: String, done: (Boolean, String) -> Unit) = run(context, key.trim().lowercase(), done)
 
     fun check(context: Context, done: (Boolean, String) -> Unit) {
         val key = prefs(context).getString("key", null)
@@ -255,6 +255,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.util.Locale;
 import java.util.Scanner;
 
 // ব্যবহার:
@@ -267,7 +268,7 @@ public final class License {
 
     public interface Result { void done(boolean ok, String message); }
 
-    public static void activate(Context context, String key, Result result) { run(context, key.trim(), result); }
+    public static void activate(Context context, String key, Result result) { run(context, key.trim().toLowerCase(Locale.ROOT), result); }
 
     public static void check(Context context, Result result) {
         String key = prefs(context).getString("key", null);
@@ -345,7 +346,7 @@ const APP = '__APP__';
 
 async function checkLicense(input) {
   const saved = JSON.parse(localStorage.getItem('license') || 'null');
-  const key = (input || saved?.key || '').trim();
+  const key = (input || saved?.key || '').trim().toLowerCase();
   if (!key) return { ok: false, message: 'লাইসেন্স কী দিন' };
   let device = localStorage.getItem('device_id');
   if (!device) { device = crypto.randomUUID(); localStorage.setItem('device_id', device); }
