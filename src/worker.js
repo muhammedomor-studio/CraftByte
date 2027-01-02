@@ -231,9 +231,26 @@ async function admin(req, env, url) {
       count: paid.length, total: paid.reduce((n, o) => n + o.amount, 0),
       products: Object.values(products).sort((a, b) => b.count - a.count),
       free: all.length - paid.length,
+      ordinoUrl: env.ORDINO_URL || '',
       services: { mail: !!(env.SENDKORI_URL && env.SENDKORI_TOKEN), license: !!(env.ORDINO_URL && env.ORDINO_API_KEY) },
       recent: all.slice(0, 200).map((o) => ({ id: o.id, title: o.title, amount: o.amount, email: o.email, phone: o.phone, coupon: o.coupon, paidAt: o.paidAt, license: o.license, licenseError: o.licenseError, mailError: o.mailError })),
     });
+  }
+
+  // Make sure the product exists in Ordino, so nobody has to create it by hand.
+  if (url.pathname === '/api/admin/license-product' && req.method === 'POST') {
+    if (!env.ORDINO_URL || !env.ORDINO_API_KEY) return json({ error: 'ordino_not_connected' }, 400);
+    const { slug, title, current } = (await req.json().catch(() => null)) || {};
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(slug || '')) return json({ error: 'bad_slug' }, 400);
+    const product_id = String(current || 'craftbyte-' + slug);
+    const headers = { Authorization: 'Bearer ' + env.ORDINO_API_KEY, 'Content-Type': 'application/json' };
+    const list = await fetch(env.ORDINO_URL + '/admin/v1/products', { headers });
+    if (!list.ok) return json({ error: 'ordino_' + list.status }, 502);
+    if (!(await list.json()).some((p) => p.product_id === product_id)) {
+      const made = await fetch(env.ORDINO_URL + '/admin/v1/products', { method: 'POST', headers, body: JSON.stringify({ product_id, name: String(title || slug).slice(0, 120) }) });
+      if (!made.ok) return json({ error: 'ordino_' + made.status }, 502);
+    }
+    return json({ product_id });
   }
 
   if (url.pathname === '/api/admin/reviews') {
@@ -390,6 +407,14 @@ async function handle(req, env) {
       if (!(exp > Date.now() / 1000) || url.searchParams.get('sig') !== (await sign(env, slug + '\n' + exp))) return json({ error: 'link_expired' }, 403);
       const p = get(slug);
       return p ? sendFile(env, p) : json({ error: 'product_removed' }, 404);
+    }
+
+    // Apps check that a key was sold for them, so a key of one product cannot unlock another.
+    if (url.pathname === '/api/license/check' && req.method === 'GET') {
+      const key = url.searchParams.get('key') || '';
+      const app = url.searchParams.get('app') || '';
+      const found = /^[A-Za-z0-9-]{8,80}$/.test(key) && (await db.find(env, 'cb_orders', 'license', key)).some((o) => o.slug === app && o.status === 'paid');
+      return json({ ok: found }, found ? 200 : 403);
     }
 
     if (url.pathname === '/api/summary' && req.method === 'GET') return json(await summary(env));

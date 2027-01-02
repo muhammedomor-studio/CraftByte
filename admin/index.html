@@ -35,7 +35,7 @@ label{display:block;margin:10px 0 3px;font-size:13.5px;color:var(--muted)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
 .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.thumbs span{position:relative}.thumbs img{width:76px;height:76px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
 .thumbs button{position:absolute;top:2px;right:2px;border:0;border-radius:50%;width:24px;height:24px;background:var(--dark);color:#fff;cursor:pointer}
-progress{width:100%;margin-top:8px}.savebar{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 0;display:flex;gap:8px;z-index:2}
+progress{width:100%;margin-top:8px}pre{max-height:260px;overflow:auto;background:var(--dark);color:#d7f5ef;border-radius:8px;padding:12px;font-size:12px;margin:0}.savebar{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 0;display:flex;gap:8px;z-index:2}
 @media(max-width:760px){
   #app{grid-template-columns:minmax(0,1fr)}
   .side{position:fixed;z-index:5;top:auto;bottom:0;left:0;right:0;height:auto;flex-direction:row;justify-content:space-around;padding:4px 2px calc(4px + env(safe-area-inset-bottom));gap:0}
@@ -105,10 +105,15 @@ progress{width:100%;margin-top:8px}.savebar{position:sticky;bottom:0;background:
 <label>APK, PDF, ZIP ইত্যাদি (সর্বোচ্চ ১০০ MB)</label><input name="upload" type="file">
 <progress id="bar" max="100" hidden></progress>
 <label>বর্তমান ফাইল (আপলোড করলে নিজে বসে যাবে)</label><input name="file"></div>
-<div class="panel"><h2>লাইসেন্স কী (ঐচ্ছিক)</h2><p>অ্যাপ বা সফটওয়্যারের জন্য। Ordino-তে প্রোডাক্ট বানিয়ে তার Product ID এখানে দিন। খালি রাখলে কী দেওয়া হবে না।</p>
-<label>Ordino Product ID</label><input name="licenseProduct">
-<div class="two"><div><label>কয়টি ডিভাইসে চলবে</label><input name="licenseDevices" type="number" min="1" value="1"></div>
-<div><label>মেয়াদ কত দিন (0 = আজীবন)</label><input name="licenseDays" type="number" min="0" value="0"></div></div></div>
+<div class="panel"><h2>লাইসেন্স কী</h2>
+<label><input name="licensed" type="checkbox">হ্যাঁ, এই পণ্যের সাথে লাইসেন্স কী দেবেন</label>
+<input name="licenseProduct" type="hidden">
+<div id="licensebox" hidden><div class="two"><div><label>কয়টি ডিভাইসে চলবে</label><input name="licenseDevices" type="number" min="1" value="1"></div>
+<div><label>মেয়াদ কত দিন (0 = আজীবন)</label><input name="licenseDays" type="number" min="0" value="0"></div></div>
+<h2 style="margin-top:14px">অ্যাপের কোড</h2>
+<p>নিজের অ্যাপের ভাষা বেছে কপি করুন। এই পণ্যের জন্য সব ঠিকানা বসানো আছে।</p>
+<div class="tools"><select id="lang" aria-label="ভাষা"><option value="kotlin">Android (Kotlin)</option><option value="java">Android (Java)</option><option value="js">ওয়েব / WebView (JavaScript)</option></select><button type="button" class="btn" id="copycode">কোড কপি</button></div>
+<pre id="codeview"></pre></div></div>
 <div class="panel"><label><input name="active" type="checkbox" checked>শপে দেখাবে</label>
 <label><input name="featured" type="checkbox">হোমপেজের ব্যানারে ও "আমাদের বাছাই"-এ দেখাবে</label>
 <div class="savebar"><button class="btn">সেভ করুন</button><button type="button" class="btn ghost" id="cancel">বাতিল</button></div></div>
@@ -155,6 +160,224 @@ progress{width:100%;margin-top:8px}.savebar{position:sticky;bottom:0;background:
 </section>
 </main>
 </div>
+<script type="text/plain" id="code-kotlin">
+// AndroidManifest.xml: <uses-permission android:name="android.permission.INTERNET" />
+// ফাইলের উপরে আপনার package লাইনটি যোগ করুন
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import kotlin.concurrent.thread
+
+// ব্যবহার:
+//   License.activate(this, keyInput.text.toString()) { ok, message -> ... }  // কী দেওয়ার পর
+//   License.check(this) { ok, message -> ... }                               // প্রতিবার অ্যাপ খুললে
+object License {
+    private const val SHOP = "__API__"
+    private const val ORDINO = "__ORDINO__"
+    private const val APP = "__APP__"
+
+    fun activate(context: Context, key: String, done: (Boolean, String) -> Unit) = run(context, key.trim(), done)
+
+    fun check(context: Context, done: (Boolean, String) -> Unit) {
+        val key = prefs(context).getString("key", null)
+        if (key == null) done(false, "লাইসেন্স কী দিন") else run(context, key, done)
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences("license", Context.MODE_PRIVATE)
+
+    private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 10000
+        readTimeout = 10000
+    }
+
+    private fun refused(code: Int) = code in 400..499 && code != 429
+
+    @SuppressLint("HardwareIds")
+    private fun run(context: Context, key: String, done: (Boolean, String) -> Unit) {
+        val app = context.applicationContext
+        val device = Settings.Secure.getString(app.contentResolver, Settings.Secure.ANDROID_ID)
+        thread {
+            val saved = prefs(app)
+            fun reject(message: String): Pair<Boolean, String> {
+                if (saved.getString("key", null) == key) saved.edit().clear().apply()
+                return false to message
+            }
+            val result = try {
+                val shop = open("$SHOP/api/license/check?app=$APP&key=" + URLEncoder.encode(key, "UTF-8"))
+                val sold = shop.responseCode
+                if (refused(sold)) reject("এই কী এই অ্যাপের নয়")
+                else if (sold != 200) throw IOException("shop $sold")
+                else {
+                    val server = open("$ORDINO/v1/activate")
+                    server.requestMethod = "POST"
+                    server.doOutput = true
+                    server.setRequestProperty("Content-Type", "application/json")
+                    val body = JSONObject().put("license_key", key).put("machine_id", device).toString()
+                    server.outputStream.use { it.write(body.toByteArray()) }
+                    val code = server.responseCode
+                    if (code == 200) {
+                        val data = JSONObject(server.inputStream.bufferedReader().readText())
+                        saved.edit().putString("key", key).putLong("expires", data.getLong("expires_at")).apply()
+                        true to "লাইসেন্স চালু আছে"
+                    } else if (refused(code)) {
+                        reject("লাইসেন্স গ্রহণ হয়নি: " + (server.errorStream?.bufferedReader()?.readText() ?: code))
+                    } else throw IOException("license $code")
+                }
+            } catch (e: Exception) {
+                // ইন্টারনেট না থাকলে: এই ফোনে আগে চালু হওয়া, মেয়াদ থাকা কী চলবে
+                val ok = saved.getString("key", null) == key && saved.getLong("expires", 0L) > System.currentTimeMillis() / 1000
+                ok to if (ok) "অফলাইনে চালু" else "ইন্টারনেট চালু করে আবার চেষ্টা করুন"
+            }
+            Handler(Looper.getMainLooper()).post { done(result.first, result.second) }
+        }
+    }
+}
+</script>
+<script type="text/plain" id="code-java">
+// AndroidManifest.xml: <uses-permission android:name="android.permission.INTERNET" />
+// ফাইলের উপরে আপনার package লাইনটি যোগ করুন
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import org.json.JSONObject;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.util.Scanner;
+
+// ব্যবহার:
+//   License.activate(this, keyInput.getText().toString(), (ok, message) -> { ... });  // কী দেওয়ার পর
+//   License.check(this, (ok, message) -> { ... });                                    // প্রতিবার অ্যাপ খুললে
+public final class License {
+    private static final String SHOP = "__API__";
+    private static final String ORDINO = "__ORDINO__";
+    private static final String APP = "__APP__";
+
+    public interface Result { void done(boolean ok, String message); }
+
+    public static void activate(Context context, String key, Result result) { run(context, key.trim(), result); }
+
+    public static void check(Context context, Result result) {
+        String key = prefs(context).getString("key", null);
+        if (key == null) result.done(false, "লাইসেন্স কী দিন"); else run(context, key, result);
+    }
+
+    private static SharedPreferences prefs(Context context) { return context.getSharedPreferences("license", Context.MODE_PRIVATE); }
+
+    private static HttpURLConnection open(String url) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(10000);
+        return c;
+    }
+
+    private static String read(InputStream in) {
+        if (in == null) return "";
+        try (Scanner s = new Scanner(in, "UTF-8")) { return s.useDelimiter("\\A").hasNext() ? s.next() : ""; }
+    }
+
+    private static boolean refused(int code) { return code >= 400 && code < 500 && code != 429; }
+
+    private static void finish(Result result, boolean ok, String message) {
+        new Handler(Looper.getMainLooper()).post(() -> result.done(ok, message));
+    }
+
+    private static void reject(SharedPreferences saved, String key, Result result, String message) {
+        if (key.equals(saved.getString("key", null))) saved.edit().clear().apply();
+        finish(result, false, message);
+    }
+
+    private static void run(Context context, String key, Result result) {
+        Context app = context.getApplicationContext();
+        String device = Settings.Secure.getString(app.getContentResolver(), Settings.Secure.ANDROID_ID);
+        new Thread(() -> {
+            SharedPreferences saved = prefs(app);
+            try {
+                HttpURLConnection shop = open(SHOP + "/api/license/check?app=" + APP + "&key=" + URLEncoder.encode(key, "UTF-8"));
+                int sold = shop.getResponseCode();
+                if (refused(sold)) { reject(saved, key, result, "এই কী এই অ্যাপের নয়"); return; }
+                if (sold != 200) throw new IOException("shop " + sold);
+
+                HttpURLConnection server = open(ORDINO + "/v1/activate");
+                server.setRequestMethod("POST");
+                server.setDoOutput(true);
+                server.setRequestProperty("Content-Type", "application/json");
+                String body = new JSONObject().put("license_key", key).put("machine_id", device).toString();
+                try (OutputStream out = server.getOutputStream()) { out.write(body.getBytes("UTF-8")); }
+                int code = server.getResponseCode();
+                if (code == 200) {
+                    JSONObject data = new JSONObject(read(server.getInputStream()));
+                    saved.edit().putString("key", key).putLong("expires", data.getLong("expires_at")).apply();
+                    finish(result, true, "লাইসেন্স চালু আছে");
+                } else if (refused(code)) {
+                    reject(saved, key, result, "লাইসেন্স গ্রহণ হয়নি: " + read(server.getErrorStream()));
+                } else throw new IOException("license " + code);
+            } catch (Exception e) {
+                // ইন্টারনেট না থাকলে: এই ফোনে আগে চালু হওয়া, মেয়াদ থাকা কী চলবে
+                boolean ok = key.equals(saved.getString("key", null)) && saved.getLong("expires", 0L) > System.currentTimeMillis() / 1000;
+                finish(result, ok, ok ? "অফলাইনে চালু" : "ইন্টারনেট চালু করে আবার চেষ্টা করুন");
+            }
+        }).start();
+    }
+}
+</script>
+<script type="text/plain" id="code-js">
+// ওয়েব অ্যাপ বা WebView অ্যাপের জন্য
+// ব্যবহার:
+//   const r = await checkLicense(keyInput.value);   // কী দেওয়ার পর
+//   const r = await checkLicense();                 // প্রতিবার খুললে
+//   if (r.ok) { /* অ্যাপ চালু */ } else { alert(r.message); }
+const SHOP = '__API__';
+const ORDINO = '__ORDINO__';
+const APP = '__APP__';
+
+async function checkLicense(input) {
+  const saved = JSON.parse(localStorage.getItem('license') || 'null');
+  const key = (input || saved?.key || '').trim();
+  if (!key) return { ok: false, message: 'লাইসেন্স কী দিন' };
+  let device = localStorage.getItem('device_id');
+  if (!device) { device = crypto.randomUUID(); localStorage.setItem('device_id', device); }
+
+  const refused = (s) => s >= 400 && s < 500 && s !== 429;
+  const reject = (message) => {
+    if (saved?.key === key) localStorage.removeItem('license');
+    return { ok: false, message };
+  };
+  try {
+    const shop = await fetch(`${SHOP}/api/license/check?app=${APP}&key=${encodeURIComponent(key)}`);
+    if (refused(shop.status)) return reject('এই কী এই অ্যাপের নয়');
+    if (!shop.ok) throw new Error('shop');
+    const res = await fetch(`${ORDINO}/v1/activate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ license_key: key, machine_id: device }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      localStorage.setItem('license', JSON.stringify({ key, expires: data.expires_at }));
+      return { ok: true, message: 'লাইসেন্স চালু আছে' };
+    }
+    if (refused(res.status)) return reject('লাইসেন্স গ্রহণ হয়নি: ' + (data.error || res.status));
+    throw new Error('license');
+  } catch {
+    // ইন্টারনেট না থাকলে আগে চালু হওয়া কী চলবে
+    const ok = saved?.key === key && saved.expires > Date.now() / 1000;
+    return { ok, message: ok ? 'অফলাইনে চালু' : 'ইন্টারনেট চালু করে আবার চেষ্টা করুন' };
+  }
+}
+</script>
 <script>
 const REPO = '__REPO__';
 const API = 'https://api.github.com/repos/' + REPO;
@@ -295,17 +518,31 @@ function discount() {
   $('#discount').textContent = 'শপে দেখাবে: ' + Math.round((1 - now / old) * 100) + '% ছাড়';
 }
 
+// App code for the licensed product, with its own name filled in.
+function showCode() {
+  const f = $('#product').elements;
+  $('#licensebox').hidden = !f.licensed.checked;
+  const slug = f.slug.value.trim() || 'product-link-name';
+  $('#codeview').textContent = $('#code-' + $('#lang').value).textContent.trim()
+    .replaceAll('__APP__', slug).replaceAll('__ORDINO__', sales?.ordinoUrl || 'https://ordino.omor-dev.workers.dev');
+}
+$('#product').elements.licensed.onchange = showCode;
+$('#product').elements.slug.addEventListener('input', showCode);
+$('#lang').onchange = showCode;
+$('#copycode').onclick = () => navigator.clipboard.writeText($('#codeview').textContent).then(() => say('কোড কপি হয়েছে।'), () => say('কপি করা যায়নি, লেখাটি চেপে ধরে কপি করুন।'));
+
 function open(p) {
   editing = p;
   const f = $('#product');
   f.reset();
   if (p) for (const k of ['title', 'slug', 'category', 'price', 'oldPrice', 'summary', 'description', 'file']) f.elements[k].value = p[k] ?? '';
-  if (p) { f.elements.licenseProduct.value = p.licenseProduct || ''; f.elements.licenseDevices.value = p.licenseDevices || 1; f.elements.licenseDays.value = p.licenseDays || 0; }
+  if (p) { f.elements.licensed.checked = !!p.licenseProduct; f.elements.licenseProduct.value = p.licenseProduct || ''; f.elements.licenseDevices.value = p.licenseDevices || 1; f.elements.licenseDays.value = p.licenseDays || 0; }
   if (p) { f.elements.active.checked = p.active; f.elements.featured.checked = !!p.featured; }
   shots = [...(p?.shots || [])];
   renderShots();
   cover(p?.image ? '../' + p.image : '');
   discount();
+  showCode();
   f.elements.slug.readOnly = !!p;
   $('#listbox').hidden = true;
   $('#demobox').hidden = true;
@@ -360,7 +597,12 @@ $('#product').addEventListener('submit', (ev) => {
     if (!file && !demo) throw new Error('পণ্যের ফাইল বাছাই করুন');
     for (const shot of f.elements.shots.files) shots.push(await uploadImage(shot, slug));
     f.elements.shots.value = '';
-    const item = { slug, title: v('title'), category: v('category'), price: Number(v('price')), oldPrice: Number(v('oldPrice') || 0), summary: v('summary'), description: v('description'), image, shots, file, active: f.elements.active.checked, featured: f.elements.featured.checked, ...(demo && { demo }), ...(v('licenseProduct').trim() && { licenseProduct: v('licenseProduct').trim(), licenseDevices: Number(v('licenseDevices')) || 1, licenseDays: Number(v('licenseDays')) || 0 }) };
+    let license = '';
+    if (f.elements.licensed.checked) {
+      say('Ordino-তে প্রোডাক্ট মিলিয়ে নেওয়া হচ্ছে…');
+      license = (await api('license-product', { method: 'POST', body: JSON.stringify({ slug, title: v('title'), current: v('licenseProduct') }) })).product_id;
+    }
+    const item = { slug, title: v('title'), category: v('category'), price: Number(v('price')), oldPrice: Number(v('oldPrice') || 0), summary: v('summary'), description: v('description'), image, shots, file, active: f.elements.active.checked, featured: f.elements.featured.checked, ...(demo && { demo }), ...(license && { licenseProduct: license, licenseDevices: Number(v('licenseDevices')) || 1, licenseDays: Number(v('licenseDays')) || 0 }) };
     products = await updateJson('data/products.json', (all) => {
       const i = all.findIndex((x) => x.slug === slug);
       if (i < 0) all.unshift(item); else all[i] = item;
