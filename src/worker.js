@@ -14,12 +14,58 @@ async function priceWith(env, slug, price, coupon) {
 }
 
 // Record a paid order exactly once. `uid` links an older or guest order to its buyer.
+const DAY = 86400;
+const call = (url, key, body) => fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+
+// After an order is paid: issue the license key (Ordino) and email the invoice link (SendKori).
+// Safe to repeat, and a failure here never blocks the order or the download.
+async function fulfil(env, id) {
+  const o = await db.get(env, 'cb_orders', id);
+  if (!o || o.status !== 'paid') return o;
+  const p = get(o.slug);
+  const changes = {};
+  if (p?.licenseProduct && !o.license && env.ORDINO_URL && env.ORDINO_API_KEY) {
+    try {
+      const days = Number(p.licenseDays) || 0;
+      const res = await call(env.ORDINO_URL + '/admin/v1/licenses', env.ORDINO_API_KEY, {
+        product_id: p.licenseProduct, type: days ? 'subscription' : 'perpetual', machine_limit: Number(p.licenseDevices) || 1,
+        ...(days && { expires_at: o.paidAt + days * DAY }),
+        external_reference: 'craftbyte:' + id, // the same order always gets the same key
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.license_key) Object.assign(changes, { license: data.license_key, licenseError: '' });
+      else changes.licenseError = `${res.status} ${data.error || ''}`.trim();
+    } catch (err) { changes.licenseError = err.message; }
+  }
+  if (!o.mailed && o.email && env.SENDKORI_URL && env.SENDKORI_TOKEN && Date.now() / 1000 - o.paidAt < 3 * DAY) {
+    try {
+      // SendKori accepts order ids up to 64 characters.
+      const ref = id.length <= 64 ? id : 'free_' + (await sign(env, id)).slice(0, 40);
+      const res = await call(env.SENDKORI_URL + '/invoice/send', env.SENDKORI_TOKEN, {
+        email: o.email, orderId: ref, name: o.name || '', amount: o.amount > 0 ? `${o.amount} টাকা` : 'ফ্রি',
+        link: `${env.SITE_URL}/invoice/?id=${encodeURIComponent(id)}`,
+      });
+      if (res.ok || res.status === 409) Object.assign(changes, { mailed: true, mailError: '' }); // 409: already sent
+      else changes.mailError = `${res.status} ${(await res.json().catch(() => ({}))).error || ''}`.trim();
+    } catch (err) { changes.mailError = err.message; }
+  }
+  if (!Object.keys(changes).length) return o;
+  const { id: _, updateTime, ...data } = (await db.get(env, 'cb_orders', id)) || o;
+  await db.set(env, 'cb_orders', id, { ...data, ...changes });
+  return { ...o, ...changes };
+}
+
+const safeFulfil = (env, id) => fulfil(env, id).catch((err) => { console.log('fulfil', err.message); return null; });
+const needsKey = (o) => !!(get(o.slug)?.licenseProduct && !o.license);
+
 async function settle(env, order, uid = '') {
   const old = await db.get(env, 'cb_orders', order.id);
-  if (old?.status === 'paid' && (old.uid || !uid)) return;
+  if (old?.status === 'paid' && (old.uid || !uid)) return safeFulfil(env, order.id);
+  const kept = Object.fromEntries(['license', 'licenseError', 'mailed', 'mailError'].filter((k) => old && k in old).map((k) => [k, old[k]]));
   const meta = order.metadata || {};
   const already = old?.status === 'paid';
   const data = {
+    ...kept,
     status: 'paid', slug: meta.product || '', title: get(meta.product)?.title || meta.product || '',
     amount: Number(order.amount_bdt) || 0, method: order.method || '', trx: order.trx_id || '',
     paidAt: Number(order.paid_at) || Math.floor(Date.now() / 1000), createdAt: old?.createdAt || Math.floor(Date.now() / 1000),
@@ -27,6 +73,7 @@ async function settle(env, order, uid = '') {
   };
   await db.settle(env, order.id, data, old, already ? '' : code(meta.coupon));
   await refresh(env);
+  return safeFulfil(env, order.id);
 }
 
 // Public numbers are cached; drop the cache whenever an order or review changes.
@@ -52,15 +99,16 @@ async function owned(env, user, id) {
   if (/^free_[a-z0-9-]+_[A-Za-z0-9]+$/.test(id)) {
     const o = await db.get(env, 'cb_orders', id);
     if (!o || o.uid !== user.uid) return denied;
-    return { slug: o.slug, status: 'paid', amount: 0, method: '', trx: '', paidAt: o.paidAt, name: o.name, phone: o.phone };
+    const done = (await safeFulfil(env, id)) || o;
+    return { slug: o.slug, status: 'paid', amount: 0, method: '', trx: '', paidAt: o.paidAt, name: o.name, phone: o.phone, license: done.license || '', licensePending: needsKey(done) };
   }
   const order = await findOrder(env, id);
   if (!order) return { error: 'not_found', status: 404 };
   const owner = order.metadata?.uid || (await db.get(env, 'cb_orders', id))?.uid || '';
   if (!owner) return { error: 'claim_first', status: 403 };
   if (owner !== user.uid) return denied;
-  if (order.status === 'paid') await settle(env, order).catch((err) => console.log('settle', err.message));
-  return { slug: order.metadata?.product, status: order.status, amount: order.amount_bdt, method: order.method, trx: order.trx_id, paidAt: order.paid_at, name: order.metadata?.name, phone: order.metadata?.phone };
+  const done = order.status === 'paid' ? await settle(env, order).catch((err) => console.log('settle', err.message)) : null;
+  return { license: done?.license || '', licensePending: !!done && needsKey(done), slug: order.metadata?.product, status: order.status, amount: order.amount_bdt, method: order.method, trx: order.trx_id, paidAt: order.paid_at, name: order.metadata?.name, phone: order.metadata?.phone };
 }
 
 async function sign(env, text) {
@@ -183,7 +231,8 @@ async function admin(req, env, url) {
       count: paid.length, total: paid.reduce((n, o) => n + o.amount, 0),
       products: Object.values(products).sort((a, b) => b.count - a.count),
       free: all.length - paid.length,
-      recent: all.slice(0, 200).map((o) => ({ id: o.id, title: o.title, amount: o.amount, email: o.email, phone: o.phone, coupon: o.coupon, paidAt: o.paidAt })),
+      services: { mail: !!(env.SENDKORI_URL && env.SENDKORI_TOKEN), license: !!(env.ORDINO_URL && env.ORDINO_API_KEY) },
+      recent: all.slice(0, 200).map((o) => ({ id: o.id, title: o.title, amount: o.amount, email: o.email, phone: o.phone, coupon: o.coupon, paidAt: o.paidAt, license: o.license, licenseError: o.licenseError, mailError: o.mailError })),
     });
   }
 
@@ -272,7 +321,10 @@ async function handle(req, env) {
         const live = await findOrder(env, o.id);
         if (live?.status === 'paid') { await settle(env, live, user.uid); o.status = 'paid'; }
       }
-      return json({ orders: mine.filter((o) => o.status === 'paid').map((o) => ({ id: o.id, slug: o.slug, title: o.title, amount: o.amount, paidAt: o.paidAt })) });
+      const paid = mine.filter((o) => o.status === 'paid');
+      // Retry keys that could not be issued earlier (a few per visit).
+      for (const o of paid.filter(needsKey).slice(0, 3)) o.license = (await safeFulfil(env, o.id))?.license;
+      return json({ orders: paid.map((o) => ({ id: o.id, slug: o.slug, title: o.title, amount: o.amount, paidAt: o.paidAt, license: o.license || '', licensePending: needsKey(o) })) });
     }
 
     // Attach an earlier order (by its ID) to the signed-in account.
@@ -315,6 +367,7 @@ async function handle(req, env) {
         await db.settle(env, id, { status: 'paid', slug, title: p.title, amount: 0, method: '', trx: '', paidAt: now, createdAt: now, uid: user.uid, email: user.email, name: String(name || user.name).trim().slice(0, 60), phone: String(phone || '').trim().slice(0, 20), coupon: '' }, null, '');
         await refresh(env);
       }
+      await safeFulfil(env, id);
       return json({ id });
     }
 

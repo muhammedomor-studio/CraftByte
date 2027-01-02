@@ -30,6 +30,11 @@ jobs:
       BNPAY_URL: ${{ vars.BNPAY_URL || 'https://bnpay-gateway.muhammedomor-dev.workers.dev' }}
       SITE_URL: ${{ vars.SITE_URL || 'https://omor.is-a.dev/CraftByte' }}
       SETUP_TOKEN: ${{ secrets.SETUP_TOKEN }}
+      # Optional: invoice email (SendKori) and license keys (Ordino). Without the secret the feature stays off.
+      SENDKORI_TOKEN: ${{ secrets.SENDKORI_TOKEN }}
+      ORDINO_API_KEY: ${{ secrets.ORDINO_API_KEY }}
+      SENDKORI_URL: ${{ vars.SENDKORI_URL || 'https://sendkori.omor-dev.workers.dev' }}
+      ORDINO_URL: ${{ vars.ORDINO_URL || 'https://ordino.omor-dev.workers.dev' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,7 +80,7 @@ jobs:
             compatibility_date: "2024-12-01",
             compatibility_flags: ["global_fetch_strictly_public"],
             workers_dev: true,
-            vars: { BNPAY_URL: e.BNPAY_URL.replace(/\/+$/, ""), SITE_URL: e.SITE_URL, FILES_REPO: e.FILES_REPO, SHOP_REPO: e.GITHUB_REPOSITORY, FIREBASE_PROJECT_ID: require("./src/firebase-config.json").projectId },
+            vars: { BNPAY_URL: e.BNPAY_URL.replace(/\/+$/, ""), SITE_URL: e.SITE_URL, FILES_REPO: e.FILES_REPO, SHOP_REPO: e.GITHUB_REPOSITORY, FIREBASE_PROJECT_ID: require("./src/firebase-config.json").projectId, SENDKORI_URL: e.SENDKORI_URL.replace(/\/+$/, ""), ORDINO_URL: e.ORDINO_URL.replace(/\/+$/, "") },
           }));'
 
       - name: Deploy
@@ -85,6 +90,9 @@ jobs:
         run: |
           for n in BNPAY_API_KEY BNPAY_WEBHOOK_SECRET FILES_TOKEN FIREBASE_SERVICE_ACCOUNT; do
             printf '%s' "${!n}" | npx --yes wrangler@4 secret put "$n"
+          done
+          for n in SENDKORI_TOKEN ORDINO_API_KEY; do
+            if [ -n "${!n}" ]; then printf '%s' "${!n}" | npx --yes wrangler@4 secret put "$n"; fi
           done
 
       - name: Turn on GitHub Pages

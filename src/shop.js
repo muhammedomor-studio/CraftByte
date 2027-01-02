@@ -146,6 +146,17 @@ function actions(id) {
   return [get, inv];
 }
 
+// License key with a copy button
+function keyBox(o) {
+  if (!o.license) return o.licensePending ? [make('p', 'লাইসেন্স কী তৈরি হচ্ছে। একটু পরে পেজটি রিফ্রেশ করুন, না পেলে যোগাযোগ করুন।', 'keybox')] : [];
+  const box = make('p', undefined, 'keybox');
+  const copy = make('button', 'কপি', 'btn ghost');
+  copy.type = 'button';
+  copy.onclick = () => navigator.clipboard.writeText(o.license).then(() => { copy.textContent = 'কপি হয়েছে'; }).catch(() => {});
+  box.append(make('span', 'লাইসেন্স কী'), make('code', o.license), copy);
+  return [box];
+}
+
 // Free products
 document.querySelectorAll('[data-free]').forEach((b) => b.addEventListener('click', async () => {
   const msg = $('#buy .msg');
@@ -184,7 +195,7 @@ async function purchases() {
   if (mine) {
     const o = orders.find((x) => x.slug === mine.dataset.slug);
     if (o) {
-      mine.replaceChildren(make('strong', '✓ আপনি এটি আগেই নিয়েছেন'), ...actions(o.id));
+      mine.replaceChildren(make('strong', '✓ আপনি এটি আগেই নিয়েছেন'), ...keyBox(o), ...actions(o.id));
       mine.hidden = false;
       $('#review').hidden = false;
       $('#buy').hidden = true; // no need to get it twice
@@ -194,7 +205,7 @@ async function purchases() {
   list.textContent = orders.length ? '' : 'এখনো কোনো কেনাকাটা নেই।';
   for (const o of orders) {
     const row = make('div', undefined, 'bought');
-    row.append(make('strong', `${o.title} · ${o.amount > 0 ? '৳' + o.amount : 'ফ্রি'}`), ...actions(o.id));
+    row.append(make('strong', `${o.title} · ${o.amount > 0 ? '৳' + o.amount : 'ফ্রি'}`), ...keyBox(o), ...actions(o.id));
     list.append(row);
   }
 }
@@ -229,7 +240,7 @@ async function check(id) {
   const o = res ? await res.json().catch(() => ({})) : {};
   if (!res?.ok) { box.textContent = ERR[o.error] || 'অর্ডার পাওয়া যায়নি।'; return; }
   box.replaceChildren(make('h3', o.title), make('p', STATUS[o.status] || o.status), make('p', 'অর্ডার আইডি: ' + id));
-  if (o.status === 'paid') box.append(...actions(id));
+  if (o.status === 'paid') box.append(...keyBox(o), ...actions(id));
 }
 
 if ($('#find')) {
@@ -261,7 +272,7 @@ async function invoice() {
   if (!res?.ok || o.status !== 'paid') { msg.textContent = ERR[o.error] || 'সম্পন্ন অর্ডার পাওয়া যায়নি।'; return; }
   const free = !(Number(o.amount) > 0);
   const date = o.paidAt ? new Date(o.paidAt * 1000).toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', dateStyle: 'long', timeStyle: 'short' }) : '';
-  const rows = [['অর্ডার আইডি', id], ['তারিখ', date], ['ক্রেতা', o.name], ['মোবাইল', o.phone], ['পণ্য', o.title], ['পেমেন্ট মাধ্যম', { bkash: 'বিকাশ', nagad: 'নগদ' }[o.method] || o.method], ['ট্রানজেকশন আইডি', o.trx], [free ? 'মূল্য' : 'মোট পরিশোধ', '৳' + (free ? 0 : o.amount)]];
+  const rows = [['অর্ডার আইডি', id], ['তারিখ', date], ['ক্রেতা', o.name], ['মোবাইল', o.phone], ['পণ্য', o.title], ['লাইসেন্স কী', o.license], ['পেমেন্ট মাধ্যম', { bkash: 'বিকাশ', nagad: 'নগদ' }[o.method] || o.method], ['ট্রানজেকশন আইডি', o.trx], [free ? 'মূল্য' : 'মোট পরিশোধ', '৳' + (free ? 0 : o.amount)]];
   $('#inv-rows').textContent = '';
   for (const [label, value] of rows) {
     if (!value) continue;

@@ -137,6 +137,7 @@ ${pics.length > 1 ? `<div class="thumbs">${pics.map((x, i) => `<a href="/${e(x)}
 <div class="info"><small>${e(p.category)}</small><h1>${e(p.title)}</h1><p class="lead">${e(p.summary)}</p><p class="meta" data-meta="${p.slug}"></p>
 <p class="price"><strong data-now>${money(p.price)}</strong>${p.oldPrice > p.price ? `<s>৳${Number(p.oldPrice)}</s>` : ''}${off(p) ? `<span class="save">${off(p)}% ছাড়</span>` : ''}</p>
 <button type="button" class="share" id="share">${icon('M15 6a3 3 0 106 0 3 3 0 10-6 0M3 12a3 3 0 106 0 3 3 0 10-6 0M15 18a3 3 0 106 0 3 3 0 10-6 0M8.6 10.6l6.8-3.4M8.6 13.4l6.8 3.4')}<span>শেয়ার</span></button>
+${p.licenseProduct ? `<p class="keynote">🔑 এই পণ্যের সাথে লাইসেন্স কী পাবেন · ${Number(p.licenseDevices) || 1}টি ডিভাইস · ${Number(p.licenseDays) ? Number(p.licenseDays) + ' দিন' : 'আজীবন'}</p>` : ''}
 <div class="owned" id="owned" data-slug="${p.slug}" hidden></div>
 <div id="buy">${soon(p) ? '<button class="btn wide" disabled>শীঘ্রই আসছে</button>' : `${p.price > 0 ? `<div class="coupon"><input id="coupon" placeholder="কুপন কোড থাকলে দিন" maxlength="24"><button type="button" class="btn ghost" id="apply" data-slug="${p.slug}">প্রয়োগ</button></div>` : ''}
 <div class="buyer"><input id="bname" placeholder="আপনার নাম (ইনভয়েসে থাকবে)" maxlength="60" autocomplete="name"><input id="bphone" placeholder="মোবাইল নম্বর (ঐচ্ছিক)" inputmode="tel" maxlength="20" autocomplete="tel"></div>
@@ -202,6 +203,6 @@ const urls = ['', 'contact/', 'terms/', 'privacy/', 'refund/', ...live.filter((p
 writeFileSync('dist/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${e(SITE + '/' + u)}</loc></url>`).join('')}</urlset>`);
 
 // Server side catalog: includes hidden products so earlier buyers can still download.
-const catalog = Object.fromEntries(all.map((p) => [p.slug, { title: p.title, price: Number(p.price) || 0, file: p.file || '', active: !!p.active }]));
+const catalog = Object.fromEntries(all.map((p) => [p.slug, { title: p.title, price: Number(p.price) || 0, file: p.file || '', active: !!p.active, licenseProduct: p.licenseProduct || '', licenseDevices: Number(p.licenseDevices) || 1, licenseDays: Number(p.licenseDays) || 0 }]));
 writeFileSync('src/catalog.js', `export default ${JSON.stringify(catalog)};\n`);
 console.log(`Built ${live.length} product page(s) for ${SITE}`);

@@ -73,6 +73,7 @@ progress{width:100%;margin-top:8px}.savebar{position:sticky;bottom:0;background:
 <section data-page="dash">
 <div class="title"><h1>ড্যাশবোর্ড</h1><button type="button" class="btn ghost small" id="refresh">রিফ্রেশ</button></div>
 <div class="stats" id="totals"></div>
+<p id="services"></p>
 <div class="panel"><h2>শেষ ৭ দিনের আয়</h2><div class="chart" id="chart"></div></div>
 <div class="panel"><h2>বেশি বিক্রি হওয়া পণ্য</h2><div id="bysale"></div></div>
 <div class="panel"><a href="/" target="_blank">শপ দেখুন</a> · <a href="https://github.com/__REPO__/actions" target="_blank" rel="noopener">ডিপ্লয়ের অবস্থা</a> · <a href="#" id="logout2">লগআউট</a></div>
@@ -104,6 +105,10 @@ progress{width:100%;margin-top:8px}.savebar{position:sticky;bottom:0;background:
 <label>APK, PDF, ZIP ইত্যাদি (সর্বোচ্চ ১০০ MB)</label><input name="upload" type="file">
 <progress id="bar" max="100" hidden></progress>
 <label>বর্তমান ফাইল (আপলোড করলে নিজে বসে যাবে)</label><input name="file"></div>
+<div class="panel"><h2>লাইসেন্স কী (ঐচ্ছিক)</h2><p>অ্যাপ বা সফটওয়্যারের জন্য। Ordino-তে প্রোডাক্ট বানিয়ে তার Product ID এখানে দিন। খালি রাখলে কী দেওয়া হবে না।</p>
+<label>Ordino Product ID</label><input name="licenseProduct">
+<div class="two"><div><label>কয়টি ডিভাইসে চলবে</label><input name="licenseDevices" type="number" min="1" value="1"></div>
+<div><label>মেয়াদ কত দিন (0 = আজীবন)</label><input name="licenseDays" type="number" min="0" value="0"></div></div></div>
 <div class="panel"><label><input name="active" type="checkbox" checked>শপে দেখাবে</label>
 <label><input name="featured" type="checkbox">হোমপেজের ব্যানারে ও "আমাদের বাছাই"-এ দেখাবে</label>
 <div class="savebar"><button class="btn">সেভ করুন</button><button type="button" class="btn ghost" id="cancel">বাতিল</button></div></div>
@@ -295,6 +300,7 @@ function open(p) {
   const f = $('#product');
   f.reset();
   if (p) for (const k of ['title', 'slug', 'category', 'price', 'oldPrice', 'summary', 'description', 'file']) f.elements[k].value = p[k] ?? '';
+  if (p) { f.elements.licenseProduct.value = p.licenseProduct || ''; f.elements.licenseDevices.value = p.licenseDevices || 1; f.elements.licenseDays.value = p.licenseDays || 0; }
   if (p) { f.elements.active.checked = p.active; f.elements.featured.checked = !!p.featured; }
   shots = [...(p?.shots || [])];
   renderShots();
@@ -354,7 +360,7 @@ $('#product').addEventListener('submit', (ev) => {
     if (!file && !demo) throw new Error('পণ্যের ফাইল বাছাই করুন');
     for (const shot of f.elements.shots.files) shots.push(await uploadImage(shot, slug));
     f.elements.shots.value = '';
-    const item = { slug, title: v('title'), category: v('category'), price: Number(v('price')), oldPrice: Number(v('oldPrice') || 0), summary: v('summary'), description: v('description'), image, shots, file, active: f.elements.active.checked, featured: f.elements.featured.checked, ...(demo && { demo }) };
+    const item = { slug, title: v('title'), category: v('category'), price: Number(v('price')), oldPrice: Number(v('oldPrice') || 0), summary: v('summary'), description: v('description'), image, shots, file, active: f.elements.active.checked, featured: f.elements.featured.checked, ...(demo && { demo }), ...(v('licenseProduct').trim() && { licenseProduct: v('licenseProduct').trim(), licenseDevices: Number(v('licenseDevices')) || 1, licenseDays: Number(v('licenseDays')) || 0 }) };
     products = await updateJson('data/products.json', (all) => {
       const i = all.findIndex((x) => x.slug === slug);
       if (i < 0) all.unshift(item); else all[i] = item;
@@ -404,6 +410,9 @@ function orders() {
   $('#recent').replaceChildren(...(shown.length ? shown.map((o) => {
     const info = el('span', undefined, 'grow');
     info.append(el('strong', o.title), el('small', [o.email, o.phone].filter(Boolean).join(' · ')), el('small', `${new Date(o.paidAt * 1000).toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' })}${o.coupon ? ' · কুপন ' + o.coupon : ''} · ${o.id}`));
+    if (o.license) info.append(el('small', 'কী: ' + o.license));
+    if (o.licenseError) info.append(el('small', '⚠️ লাইসেন্স কী হয়নি: ' + o.licenseError));
+    if (o.mailError) info.append(el('small', '⚠️ ইমেইল যায়নি: ' + o.mailError));
     const r = el('div', undefined, 'row');
     r.append(info, el('b', '৳' + o.amount));
     return r;
@@ -415,6 +424,8 @@ async function loadSales() {
   try {
     sales = await api('stats');
     count();
+    const s = sales.services || {};
+    $('#services').textContent = `ইনভয়েস ইমেইল: ${s.mail ? 'যুক্ত' : 'যুক্ত নয় (SENDKORI_TOKEN)'} · লাইসেন্স কী: ${s.license ? 'যুক্ত' : 'যুক্ত নয় (ORDINO_API_KEY)'}`;
     const days = sales.days || [];
     const max = Math.max(1, ...days.map((d) => d.total));
     $('#chart').replaceChildren(...days.map((d) => {

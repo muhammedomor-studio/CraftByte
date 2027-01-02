@@ -74,6 +74,8 @@ details{border-top:1px solid var(--line);padding:11px 4px}summary{cursor:pointer
 .meta{display:block;min-height:1.3em;margin:0;font-size:13px;color:var(--muted)}
 .owned{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--soft);border:1px solid var(--brand);border-radius:8px;padding:12px;margin-bottom:10px}.owned strong{flex:1 0 100%}
 #review{display:grid;gap:8px;max-width:520px;margin-bottom:12px}.review{border-top:1px solid var(--line);padding:10px 0}.review .stars{color:#e8930c;margin:0 10px}.review p{margin:4px 0;overflow-wrap:anywhere}.hint{font-size:13px;color:var(--muted)}
+.keynote{background:#fff7e6;border-radius:8px;padding:8px 12px;font-size:14px;margin:0 0 10px}
+.keybox{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0}.keybox code{background:#fff;border:1px dashed var(--brand);border-radius:6px;padding:3px 8px;font-size:13px;overflow-wrap:anywhere;min-width:0}.keybox .btn{padding:2px 12px}
 .desc p{margin:4px 0;overflow-wrap:anywhere}.buybar{display:none}
 
 .box{max-width:640px;margin:14px auto;background:#fff;border-radius:var(--r);padding:22px;overflow-wrap:anywhere}.box form{display:grid;gap:10px}
